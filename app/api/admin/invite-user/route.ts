@@ -102,6 +102,7 @@ export async function POST(request: NextRequest) {
         tenantDisplayName: tenant.displayName ?? tenant.name,
         signInUrl: callbackUrl.toString(),
         logoUrl: tenant.logoUrl,
+        websiteUrl: tenant.websiteUrl,
       });
       emailSent = true;
     }

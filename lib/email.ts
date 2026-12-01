@@ -63,10 +63,31 @@ export async function sendInviteEmail(params: {
   tenantDisplayName: string;
   signInUrl: string;
   logoUrl: string | null;
+  websiteUrl: string | null;
 }): Promise<void> {
-  const { to, userName, tenantDisplayName, signInUrl, logoUrl } = params;
+  const { to, userName, tenantDisplayName, signInUrl, logoUrl, websiteUrl } = params;
 
   const greeting = userName ? `Hi ${userName}` : "Hi there";
+
+  const websiteBlock = websiteUrl
+    ? `
+      <p style="font-size: 15px; color: #44403c; line-height: 1.6; margin: 24px 0 0;">
+        Once signed in, you can always access the Design Studio from our website:
+      </p>
+      <p style="margin: 8px 0 0;">
+        <a href="${websiteUrl}" style="font-size: 14px; color: #1a1612; font-weight: 500; text-decoration: underline;">
+          ${websiteUrl.replace(/^https?:\/\//, "")}
+        </a>
+      </p>`
+    : "";
+
+  const websiteTextBlock = websiteUrl
+    ? [
+        ``,
+        `Once signed in, bookmark this link for future visits:`,
+        websiteUrl,
+      ].join("\n")
+    : "";
 
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 480px; margin: 0 auto; padding: 32px 16px;">
@@ -84,8 +105,9 @@ export async function sendInviteEmail(params: {
       <a href="${signInUrl}" style="display: inline-block; background: #1a1612; color: #fff; font-size: 15px; font-weight: 500; padding: 12px 28px; border-radius: 8px; text-decoration: none;">
         Sign in to the Design Studio
       </a>
+      ${websiteBlock}
       <p style="font-size: 13px; color: #a8a29e; line-height: 1.5; margin: 24px 0 0;">
-        This link expires in 1 hour. After that, you can always sign in at the studio
+        This sign-in link expires in 1 hour. After that, you can always sign in
         using Google or by requesting a new magic link with this email address.
       </p>
     </div>
@@ -98,9 +120,10 @@ export async function sendInviteEmail(params: {
     `Click the link below to sign in:`,
     ``,
     signInUrl,
+    websiteTextBlock,
     ``,
-    `This link expires in 1 hour. After that, you can sign in using Google`,
-    `or request a new magic link with this email address.`,
+    `This sign-in link expires in 1 hour. After that, you can sign in`,
+    `using Google or by requesting a new magic link with this email address.`,
   ].join("\n");
 
   await resend.emails.send({
