@@ -490,7 +490,7 @@ function InviteUserModal({
   const [status, setStatus] = useState<
     | null
     | { type: "exists"; role: string }
-    | { type: "success" }
+    | { type: "success"; emailSent?: boolean }
     | { type: "error"; message: string }
   >(null);
   const [submitting, setSubmitting] = useState(false);
@@ -512,7 +512,8 @@ function InviteUserModal({
         const data = await res.json();
         setStatus({ type: "exists", role: data.role });
       } else if (res.ok) {
-        setStatus({ type: "success" });
+        const data = await res.json().catch(() => ({}));
+        setStatus({ type: "success", emailSent: data.emailSent });
       } else {
         const data = await res.json().catch(() => ({}));
         setStatus({ type: "error", message: data.error ?? "Something went wrong." });
@@ -571,8 +572,9 @@ function InviteUserModal({
           )}
           {status?.type === "success" && (
             <p className="text-sm text-green-700 bg-green-50 border border-green-200 rounded-lg px-3 py-2">
-              User invited successfully. They can now access the studio by signing
-              in.
+              {status.emailSent
+                ? "Invite sent! They'll receive an email with a sign-in link."
+                : "User approved. Email could not be sent — share the studio link with them manually."}
             </p>
           )}
           {status?.type === "error" && (

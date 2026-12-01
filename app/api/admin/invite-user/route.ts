@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+import { headers } from "next/headers";
 import { db } from "@/lib/db";
 import { getDefaultTierInfo } from "@/lib/tier";
 import { getCurrentTenant } from "@/lib/tenant";
+import { createAdminClient } from "@/lib/supabase";
+import { sendInviteEmail } from "@/lib/email";
 import { revalidatePath } from "next/cache";
 
 export async function POST(request: NextRequest) {
@@ -32,6 +35,27 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ exists: true, role: existing.role }, { status: 409 });
   }
 
+  // ── Create Supabase Auth user (idempotent — may already exist) ──────────
+
+  const supabaseAdmin = createAdminClient();
+  let authUserId: string | null = null;
+
+  // Try to create the auth user; if they already exist that's fine
+  const { data: createData, error: createError } =
+    await supabaseAdmin.auth.admin.createUser({
+      email,
+      email_confirm: true,
+      user_metadata: { full_name: name ?? undefined, invited_by: "admin" },
+    });
+
+  if (!createError) {
+    authUserId = createData.user?.id ?? null;
+  }
+  // If user already exists, authUserId stays null here — it'll be set
+  // when they actually sign in via the callback flow
+
+  // ── Create TenantUser as APPROVED ───────────────────────────────────────
+
   await db.tenantUser.create({
     data: {
       tenantId: tenant.id,
@@ -39,9 +63,54 @@ export async function POST(request: NextRequest) {
       name,
       role: "APPROVED",
       canUpload: false,
+      authUserId,
+      provider: "invite",
     },
   });
 
+  // ── Generate magic link and send invite email ───────────────────────────
+
+  let emailSent = false;
+
+  try {
+    const { data: linkData, error: linkError } =
+      await supabaseAdmin.auth.admin.generateLink({
+        type: "magiclink",
+        email,
+      });
+
+    if (!linkError && linkData?.properties?.hashed_token) {
+      // Build sign-in URL using the tenant's domain
+      const h = await headers();
+      const host = h.get("x-tenant-host") ?? h.get("host") ?? "";
+      const proto =
+        host.startsWith("localhost") || host.startsWith("127.")
+          ? "http"
+          : "https";
+
+      const callbackUrl = new URL("/auth/sso-callback", `${proto}://${host}`);
+      callbackUrl.searchParams.set(
+        "token_hash",
+        linkData.properties.hashed_token
+      );
+      callbackUrl.searchParams.set("type", "email");
+      callbackUrl.searchParams.set("next", "/");
+
+      await sendInviteEmail({
+        to: email,
+        userName: name,
+        tenantDisplayName: tenant.displayName ?? tenant.name,
+        signInUrl: callbackUrl.toString(),
+        logoUrl: tenant.logoUrl,
+      });
+      emailSent = true;
+    }
+  } catch (err) {
+    // Don't fail the invite if email sending fails —
+    // the TenantUser is already APPROVED, they can still sign in manually
+    console.error("Failed to send invite email:", err);
+  }
+
   revalidatePath("/admin");
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, emailSent });
 }
