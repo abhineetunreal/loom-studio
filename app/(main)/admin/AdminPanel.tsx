@@ -343,6 +343,12 @@ function AllUsersTab({
   const handleCanUploadChange = (id: string, canUpload: boolean) =>
     startTransition(() => setCanUploadAction(id, canUpload));
 
+  const handleDeleteUser = (id: string, email: string) => {
+    if (!confirm(`Remove ${email}? They will lose access and need to be re-invited.`))
+      return;
+    startTransition(() => rejectUserAction(id));
+  };
+
   const roleOptions = assignableRoles(actorRole);
 
   return (
@@ -443,20 +449,32 @@ function AllUsersTab({
                       <div className="flex items-center justify-end gap-2">
                         <ViewAsButton email={user.email} />
                         {canEdit ? (
-                          <select
-                            value={user.role}
-                            onChange={(e) =>
-                              handleRoleChange(user.id, e.target.value)
-                            }
-                            disabled={isPending}
-                            className="text-xs border border-stone-200 rounded-md px-2 py-1 bg-white text-stone-700 focus:outline-none focus:ring-2 focus:ring-stone-900/10 disabled:opacity-50"
-                          >
-                            {roleOptions.map((r) => (
-                              <option key={r} value={r}>
-                                {r}
-                              </option>
-                            ))}
-                          </select>
+                          <>
+                            <select
+                              value={user.role}
+                              onChange={(e) =>
+                                handleRoleChange(user.id, e.target.value)
+                              }
+                              disabled={isPending}
+                              className="text-xs border border-stone-200 rounded-md px-2 py-1 bg-white text-stone-700 focus:outline-none focus:ring-2 focus:ring-stone-900/10 disabled:opacity-50"
+                            >
+                              {roleOptions.map((r) => (
+                                <option key={r} value={r}>
+                                  {r}
+                                </option>
+                              ))}
+                            </select>
+                            <button
+                              onClick={() =>
+                                handleDeleteUser(user.id, user.email)
+                              }
+                              disabled={isPending}
+                              className="text-xs text-red-500 hover:text-red-700 disabled:opacity-50 transition-colors px-1"
+                              title="Remove user"
+                            >
+                              ✕
+                            </button>
+                          </>
                         ) : (
                           <span className="text-xs px-2 py-1 rounded-md bg-stone-100 text-stone-500 font-medium">
                             {user.role}
