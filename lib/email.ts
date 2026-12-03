@@ -46,7 +46,7 @@ export async function sendNewPendingUserNotification(params: {
   ].join("\n");
 
   await resend.emails.send({
-    from: "Loom Studio <noreply@loomstudio.com>",
+    from: "Loom Studio <noreply@carpetsbazaar.com>",
     to,
     subject: `New user pending approval — ${userName} (${userEmail})`,
     text,
@@ -127,7 +127,7 @@ export async function sendInviteEmail(params: {
   ].join("\n");
 
   await resend.emails.send({
-    from: `${tenantDisplayName} <noreply@loomstudio.com>`,
+    from: `${tenantDisplayName} <noreply@carpetsbazaar.com>`,
     to,
     subject: `You're invited to ${tenantDisplayName}'s Design Studio`,
     html,
@@ -169,7 +169,7 @@ export async function sendColorwayRequestNotification(
     .join("\n");
 
   await resend.emails.send({
-    from: "Loom Studio <noreply@loomstudio.com>", // update to your verified domain
+    from: "Carpets Bazaar <noreply@carpetsbazaar.com>",
     to,
     subject: `Colorway request — ${design.name} from ${customerName}`,
     text,
