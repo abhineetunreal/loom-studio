@@ -48,7 +48,31 @@ export async function rejectUserAction(tenantUserId: string): Promise<void> {
   const actorRole = await requireAdminRole();
   const targetRole = await getTargetRole(tenantUserId);
   if (!canActorModifyTarget(actorRole, targetRole)) throw new Error("Unauthorized");
-  await db.tenantUser.delete({ where: { id: tenantUserId } });
+
+  // Clean up related records before deleting the user
+  // (FK constraints would block the delete otherwise)
+  await db.$transaction([
+    // Nullify uploaded-design references (nullable FK — keep the designs)
+    db.design.updateMany({
+      where: { uploadedById: tenantUserId },
+      data: { uploadedById: null },
+    }),
+    // Delete folder access grants
+    db.folderAccess.deleteMany({
+      where: { folder: { userId: tenantUserId } },
+    }),
+    // Delete saved colorways
+    db.savedColorway.deleteMany({
+      where: { userId: tenantUserId },
+    }),
+    // Delete colorway folders
+    db.colorwayFolder.deleteMany({
+      where: { userId: tenantUserId },
+    }),
+    // Delete the user
+    db.tenantUser.delete({ where: { id: tenantUserId } }),
+  ]);
+
   revalidatePath("/admin");
 }
 
