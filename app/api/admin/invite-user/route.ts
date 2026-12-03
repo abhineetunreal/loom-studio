@@ -71,6 +71,7 @@ export async function POST(request: NextRequest) {
   // ── Generate magic link and send invite email ───────────────────────────
 
   let emailSent = false;
+  let emailError: string | null = null;
 
   try {
     const { data: linkData, error: linkError } =
@@ -79,7 +80,13 @@ export async function POST(request: NextRequest) {
         email,
       });
 
-    if (!linkError && linkData?.properties?.hashed_token) {
+    if (linkError) {
+      console.error("generateLink failed:", linkError.message);
+      emailError = `Magic link generation failed: ${linkError.message}`;
+    } else if (!linkData?.properties?.hashed_token) {
+      console.error("generateLink returned no hashed_token:", linkData);
+      emailError = "Magic link generation returned no token";
+    } else {
       // Build sign-in URL using the tenant's domain
       const h = await headers();
       const host = h.get("x-tenant-host") ?? h.get("host") ?? "";
@@ -96,11 +103,15 @@ export async function POST(request: NextRequest) {
       callbackUrl.searchParams.set("type", "email");
       callbackUrl.searchParams.set("next", "/");
 
+      const signInUrl = callbackUrl.toString();
+      console.log("Invite email sign-in URL generated:", signInUrl.substring(0, 80) + "...");
+      console.log("Tenant websiteUrl:", tenant.websiteUrl ?? "(not set)");
+
       await sendInviteEmail({
         to: email,
         userName: name,
         tenantDisplayName: tenant.displayName ?? tenant.name,
-        signInUrl: callbackUrl.toString(),
+        signInUrl,
         logoUrl: tenant.logoUrl,
         websiteUrl: tenant.websiteUrl,
       });
@@ -109,9 +120,11 @@ export async function POST(request: NextRequest) {
   } catch (err) {
     // Don't fail the invite if email sending fails —
     // the TenantUser is already APPROVED, they can still sign in manually
-    console.error("Failed to send invite email:", err);
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error("Failed to send invite email:", msg);
+    emailError = msg;
   }
 
   revalidatePath("/admin");
-  return NextResponse.json({ ok: true, emailSent });
+  return NextResponse.json({ ok: true, emailSent, emailError });
 }

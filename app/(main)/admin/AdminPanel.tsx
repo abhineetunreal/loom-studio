@@ -508,7 +508,7 @@ function InviteUserModal({
   const [status, setStatus] = useState<
     | null
     | { type: "exists"; role: string }
-    | { type: "success"; emailSent?: boolean }
+    | { type: "success"; emailSent?: boolean; emailError?: string }
     | { type: "error"; message: string }
   >(null);
   const [submitting, setSubmitting] = useState(false);
@@ -531,7 +531,7 @@ function InviteUserModal({
         setStatus({ type: "exists", role: data.role });
       } else if (res.ok) {
         const data = await res.json().catch(() => ({}));
-        setStatus({ type: "success", emailSent: data.emailSent });
+        setStatus({ type: "success", emailSent: data.emailSent, emailError: data.emailError });
       } else {
         const data = await res.json().catch(() => ({}));
         setStatus({ type: "error", message: data.error ?? "Something went wrong." });
@@ -589,11 +589,24 @@ function InviteUserModal({
             </p>
           )}
           {status?.type === "success" && (
-            <p className="text-sm text-green-700 bg-green-50 border border-green-200 rounded-lg px-3 py-2">
-              {status.emailSent
-                ? "Invite sent! They'll receive an email with a sign-in link."
-                : "User approved. Email could not be sent — share the studio link with them manually."}
-            </p>
+            <div className="text-sm rounded-lg px-3 py-2 space-y-1">
+              {status.emailSent ? (
+                <p className="text-green-700 bg-green-50 border border-green-200 rounded-lg px-3 py-2">
+                  Invite sent! They'll receive an email with a sign-in link.
+                </p>
+              ) : (
+                <>
+                  <p className="text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                    User approved but email could not be sent.
+                    {status.emailError && (
+                      <span className="block text-xs mt-1 text-amber-600">
+                        Reason: {status.emailError}
+                      </span>
+                    )}
+                  </p>
+                </>
+              )}
+            </div>
           )}
           {status?.type === "error" && (
             <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
