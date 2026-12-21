@@ -65,6 +65,7 @@ export async function GET(request: NextRequest) {
     });
 
   if (linkError || !linkData?.properties?.hashed_token) {
+    console.error("SSO generateLink failed:", linkError?.message ?? "no hashed_token");
     return NextResponse.redirect(new URL("/?error=sso_link_failed", origin));
   }
 
@@ -95,11 +96,19 @@ export async function GET(request: NextRequest) {
     }).catch((err) => console.error("Failed to send pending-user notification:", err));
   }
 
-  // Redirect to client-side callback to establish session
-  const callbackUrl = new URL("/auth/sso-callback", origin);
-  callbackUrl.searchParams.set("token_hash", hashedToken);
-  callbackUrl.searchParams.set("type", "email");
-  if (next) callbackUrl.searchParams.set("next", next);
+  // ── Exchange the token for a session SERVER-SIDE ─────────────────────────
+  // This sets cookies via Set-Cookie HTTP headers, which Chrome allows in
+  // iframes (unlike client-side document.cookie which is blocked as 3rd-party).
+  const { error: otpError } = await supabase.auth.verifyOtp({
+    token_hash: hashedToken,
+    type: "email",
+  });
 
-  return NextResponse.redirect(callbackUrl);
+  if (otpError) {
+    console.error("SSO verifyOtp failed:", otpError.message);
+    return NextResponse.redirect(new URL("/?error=sso_session_failed", origin));
+  }
+
+  // Session cookies are now set on the response — redirect to home
+  return NextResponse.redirect(new URL(next ?? "/", origin));
 }
