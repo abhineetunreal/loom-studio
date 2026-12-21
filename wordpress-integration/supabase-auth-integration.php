@@ -5,12 +5,14 @@
  * Bridges Supabase Auth into WordPress: verifies Supabase tokens,
  * creates/syncs WP users, and handles sign-in/sign-out.
  *
- * Add as a Code Snippet (run everywhere).
+ * Add as a Code Snippet → run EVERYWHERE.
+ *
+ * ⚠️  CHANGE the two constants below to your real Supabase values.
  */
 
-// ── Your Supabase credentials (same as Loom Studio's .env) ──────────────────
-define('SUPABASE_URL', 'https://uwlukzcyobewtvtwahzs.supabase.co');  // CHANGE THIS
-define('SUPABASE_ANON_KEY', 'YOUR_ANON_KEY_HERE');                     // CHANGE THIS
+// ── Your Supabase credentials (same as Loom Studio's Vercel env vars) ───────
+define('SUPABASE_URL', 'https://uwlukzcyobewtvtwahzs.supabase.co');
+define('SUPABASE_ANON_KEY', 'YOUR_ANON_KEY_HERE');  // ← PASTE YOUR REAL ANON KEY
 
 // ── REST API endpoint: verify Supabase token + create WP session ────────────
 
@@ -59,10 +61,7 @@ function loom_supabase_auth_callback(WP_REST_Request $request) {
     $wp_user = get_user_by('email', $email);
 
     if (!$wp_user) {
-        // Create a new WP user synced from Supabase
         $username = sanitize_user(strtolower(explode('@', $email)[0]));
-
-        // Ensure unique username
         $base_username = $username;
         $counter = 1;
         while (username_exists($username)) {
@@ -76,28 +75,21 @@ function loom_supabase_auth_callback(WP_REST_Request $request) {
             'display_name' => $name ?: $username,
             'first_name'   => explode(' ', $name)[0] ?? '',
             'last_name'    => implode(' ', array_slice(explode(' ', $name), 1)) ?: '',
-            'user_pass'    => wp_generate_password(32, true, true), // random, unused
-            'role'         => 'customer', // WooCommerce customer role
+            'user_pass'    => wp_generate_password(32, true, true),
+            'role'         => 'customer',
         ]);
 
         if (is_wp_error($user_id)) {
             return new WP_REST_Response(['error' => 'Failed to create user'], 500);
         }
 
-        // Mark as Supabase-managed so we know not to use WP passwords
         update_user_meta($user_id, '_supabase_auth', true);
         update_user_meta($user_id, '_supabase_id', $user_data['id'] ?? '');
-
         $wp_user = get_user_by('id', $user_id);
     } else {
-        // Sync name if changed
         if ($name && $wp_user->display_name !== $name) {
-            wp_update_user([
-                'ID'           => $wp_user->ID,
-                'display_name' => $name,
-            ]);
+            wp_update_user(['ID' => $wp_user->ID, 'display_name' => $name]);
         }
-        // Ensure Supabase meta is set
         update_user_meta($wp_user->ID, '_supabase_auth', true);
         if (!empty($user_data['id'])) {
             update_user_meta($wp_user->ID, '_supabase_id', $user_data['id']);
@@ -110,17 +102,15 @@ function loom_supabase_auth_callback(WP_REST_Request $request) {
     wp_set_auth_cookie($wp_user->ID, true);
 
     return new WP_REST_Response([
-        'ok'       => true,
-        'user_id'  => $wp_user->ID,
-        'email'    => $email,
-        'name'     => $wp_user->display_name,
+        'ok'    => true,
+        'email' => $email,
+        'name'  => $wp_user->display_name,
     ]);
 }
 
 // ── Sign out: clear both WP and Supabase sessions ──────────────────────────
 
 add_action('wp_logout', function () {
-    // Inject JS to clear Supabase session on the logout confirmation page
     add_action('login_footer', function () {
         ?>
         <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
@@ -136,7 +126,7 @@ add_action('wp_logout', function () {
 
 add_filter('allow_password_reset', function ($allow, $user_id) {
     if (get_user_meta($user_id, '_supabase_auth', true)) {
-        return false; // Password is managed by Supabase, not WP
+        return false;
     }
     return $allow;
 }, 10, 2);
