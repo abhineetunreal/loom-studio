@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useEffect, useCallback } from "react";
-import Link from "next/link";
+import SignInLink from "@/components/SignInLink";
 import RecolorCanvas, { type RecolorCanvasHandle, type RegionFillDelta, type RegionUndoDelta } from "./RecolorCanvas";
 import CropOverlay, { type CropRect } from "./CropOverlay";
 import { textureShader } from "@/lib/texture-shader";
@@ -642,12 +642,11 @@ export default function CanvasZone({
                   Account pending approval
                 </p>
               ) : tierInfo.tier === "demo" ? (
-                <Link
-                  href="/auth/signin"
+                <SignInLink
                   className="pointer-events-auto text-xs px-4 py-2 rounded-lg bg-stone-900 text-white shadow hover:bg-stone-700 transition-colors whitespace-nowrap"
                 >
                   Sign in to request
-                </Link>
+                </SignInLink>
               ) : (
                 <button
                   onClick={onRequestColorway}

@@ -45,3 +45,17 @@ In WordPress admin → Pages → Interactive Design Studio:
 - If a customer is logged into WP, the SSO token is generated for the iframe
 - All existing WooCommerce/order functionality keeps working
 - PlatformUser and TenantUser roles are unaffected
+
+## Embed mode (one sign-in button)
+
+When the studio runs inside the `[loom_studio]` iframe it is in **embed mode**:
+the host page owns identity, so the studio hides its own header and sign-in
+link and never shows Supabase's auth screens. Any "sign in" action inside the
+iframe posts `{ type: "loom-studio:sign-in" }` to the parent page.
+
+- `/api/auth/sso` sets the `ls_embed` cookie on every visit (with or without a
+  token). Point the iframe there for logged-out visitors too, with no token —
+  it renders the demo catalogue in embed mode.
+- `embed-signin-bridge.php` — Code Snippet for WordPress that listens for the
+  message and sends the visitor to the WordPress login, returning to the studio
+  page, where the shortcode issues a fresh SSO token.
