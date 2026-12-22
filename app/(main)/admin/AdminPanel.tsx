@@ -27,6 +27,7 @@ type User = {
   role: string;
   canUpload: boolean;
   provider: string | null;
+  accessRequested: boolean;
   createdAt: string;
 };
 
@@ -650,11 +651,20 @@ function InviteUserModal({
 // ─── Shared components ────────────────────────────────────────────────────────
 
 function UserCell({ user }: { user: User }) {
+  const showRequested = user.accessRequested && user.role === "PENDING";
   return (
     <>
-      <div className="font-medium text-stone-800 truncate max-w-[200px]">
-        {user.name ?? (
-          <span className="text-stone-400 font-normal">—</span>
+      <div className="flex items-center gap-2">
+        <span className="font-medium text-stone-800 truncate max-w-[200px]">
+          {user.name ?? (
+            <span className="text-stone-400 font-normal">—</span>
+          )}
+        </span>
+        {showRequested && (
+          <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-800 border border-amber-300 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+            Requested
+          </span>
         )}
       </div>
       <div className="text-xs text-stone-400 truncate max-w-[200px]">

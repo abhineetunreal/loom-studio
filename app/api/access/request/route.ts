@@ -1,0 +1,71 @@
+import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { getSession } from "@/lib/auth";
+import { getCurrentTenant } from "@/lib/tenant";
+import { sendAccessRequestNotification } from "@/lib/email";
+
+/**
+ * A trial (PENDING) user explicitly asks for full studio access.
+ * Flags their TenantUser as requested (so they stand out in the admin list)
+ * and emails the brand's notify list. Idempotent — requesting twice does not
+ * send a second email.
+ */
+export async function POST() {
+  const session = await getSession();
+  if (!session?.user.email) {
+    return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+  }
+
+  const tenant = await getCurrentTenant();
+  if (!tenant) {
+    return NextResponse.json({ error: "Tenant not found" }, { status: 404 });
+  }
+
+  const email = session.user.email.toLowerCase();
+
+  const tenantUser = await db.tenantUser.findUnique({
+    where: { tenantId_email: { tenantId: tenant.id, email } },
+    select: { id: true, role: true, name: true, accessRequested: true },
+  });
+
+  if (!tenantUser) {
+    return NextResponse.json({ error: "No account for this tenant" }, { status: 404 });
+  }
+
+  // Already approved (or admin) — nothing to request.
+  if (tenantUser.role !== "PENDING") {
+    return NextResponse.json({ ok: true, alreadyHasAccess: true });
+  }
+
+  // Already requested — stay idempotent, don't re-notify.
+  if (tenantUser.accessRequested) {
+    return NextResponse.json({ ok: true, alreadyRequested: true });
+  }
+
+  await db.tenantUser.update({
+    where: { id: tenantUser.id },
+    data: { accessRequested: true, accessRequestedAt: new Date() },
+  });
+
+  // Build the per-brand recipient list (falls back to adminEmail).
+  const recipients = [
+    ...(tenant.notifyEmails?.split(",") ?? []),
+    tenant.adminEmail,
+  ].filter(Boolean);
+
+  const origin = tenant.domain
+    ? `https://${tenant.domain}`
+    : (process.env.NEXT_PUBLIC_APP_URL ?? "");
+
+  // Fire-and-forget — the request is already recorded; email must not block it.
+  sendAccessRequestNotification({
+    userName: tenantUser.name ?? "",
+    userEmail: email,
+    tenantName: tenant.name,
+    tenantDisplayName: tenant.displayName ?? tenant.name,
+    recipients,
+    adminUrl: origin ? `${origin}/admin` : "(admin panel)",
+  }).catch((err) => console.error("Failed to send access-request notification:", err));
+
+  return NextResponse.json({ ok: true });
+}

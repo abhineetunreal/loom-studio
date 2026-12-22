@@ -27,7 +27,9 @@ export type TenantRecord = {
   primaryColor: string;
   accentColor: string | null;
   adminEmail: string;
+  notifyEmails: string | null;
   websiteUrl: string | null;
+  domain: string | null;
 };
 
 const SELECT = {
@@ -40,7 +42,9 @@ const SELECT = {
   primaryColor: true,
   accentColor: true,
   adminEmail: true,
+  notifyEmails: true,
   websiteUrl: true,
+  domain: true,
 } as const;
 
 // ─── Cache ────────────────────────────────────────────────────────────────────
