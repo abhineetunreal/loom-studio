@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import { isLimitedTier } from "@/types";
 import { hexToRgb } from "@/lib/recolor";
 import type { PaletteEntry, TierInfo, YarnOption } from "@/types";
 
@@ -44,7 +45,7 @@ export default function InlineYarnPicker({
     initialLibrary && libraries.includes(initialLibrary) ? initialLibrary : libraries[0] ?? ""
   );
   const [search, setSearch] = useState("");
-  const isDemo = tierInfo.tier === "demo";
+  const isDemo = isLimitedTier(tierInfo.tier); // demo + trial: yarn codes hidden
 
   // Top 6 closest RGB matches
   const closestYarns = useMemo(() => {

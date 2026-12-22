@@ -9,7 +9,7 @@ import { AiProvider } from "@/components/ai/AiContext";
 import { signOutAction } from "@/app/actions/auth";
 import SignInLink from "@/components/SignInLink";
 import { useIsEmbedded } from "@/lib/use-embedded";
-import type { DesignSummary, TierInfo } from "@/types";
+import { isLimitedTier, type DesignSummary, type TierInfo } from "@/types";
 
 type UserInfo = {
   email: string;
@@ -51,7 +51,8 @@ export default function AppShell({ designs, tierInfo, canUpload, user, tenant, p
   // Cookie hint from the server, with client-side iframe detection as fallback
   const isEmbedded = useIsEmbedded(embedded);
 
-  const showBanner = tierInfo.tier === "demo";
+  const showBanner = isLimitedTier(tierInfo.tier);
+  const canSave = !isLimitedTier(tierInfo.tier);
 
   const Wrapper = isPlatformUser ? AiProvider : ({ children: c }: { children: React.ReactNode }) => <>{c}</>;
 
@@ -89,15 +90,15 @@ export default function AppShell({ designs, tierInfo, canUpload, user, tenant, p
           }`}
         >
           {tierInfo.pendingApproval ? (
-            <span>Your account is pending approval. Contact your admin for access.</span>
+            <span>Thanks — your full access is being set up, usually within a day. Keep exploring; yarn codes and saving unlock once we&apos;ve approved you.</span>
           ) : (
             <>
-              <span>You&apos;re viewing a demo.</span>
+              <span>You&apos;re trying the sample set.</span>
               <SignInLink
                 embedded={isEmbedded}
                 className="font-medium underline underline-offset-2 hover:text-stone-900 transition-colors"
               >
-                Sign in for full access →
+                Create a free account to open the full catalogue →
               </SignInLink>
             </>
           )}
@@ -162,7 +163,7 @@ export default function AppShell({ designs, tierInfo, canUpload, user, tenant, p
         <LeftPanel
           designs={designs}
           canUpload={canUpload}
-          isSignedIn={!!user}
+          isSignedIn={!!user && canSave}
           collapsed={collapsed}
           onToggleCollapse={() => setCollapsed((v) => !v)}
           mobileOpen={mobileOpen}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { isLimitedTier } from "@/types";
 import type { PaletteEntry, TierInfo, YarnOption } from "@/types";
 
 type Props = {
@@ -44,7 +45,7 @@ export default function CompactPalette({
   const sorted = [...palette]
     .filter((e) => e.percentage >= 0.05)
     .sort((a, b) => b.percentage - a.percentage);
-  const isDemo = tierInfo.tier === "demo";
+  const isDemo = isLimitedTier(tierInfo.tier); // demo + trial: yarn codes hidden
 
   return (
     <div className="flex flex-col h-full overflow-hidden">

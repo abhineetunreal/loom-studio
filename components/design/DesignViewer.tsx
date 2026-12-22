@@ -1,6 +1,7 @@
 "use client";
 
 import { useReducer, useState, useRef, useCallback, useEffect } from "react";
+import { isLimitedTier } from "@/types";
 import type { RecolorCanvasHandle } from "./RecolorCanvas";
 import { type RegionFillDelta, type RegionUndoDelta } from "./RecolorCanvas";
 import CanvasZone from "./CanvasZone";
@@ -979,7 +980,7 @@ export default function DesignViewer({
     regionFillHistoryRef.current.length > 0;
 
   // Show save button for any signed-in non-demo user (catalog or upload)
-  const canSave = tierInfo.tier !== "demo";
+  const canSave = !isLimitedTier(tierInfo.tier);
 
   return (
     <div className="relative flex h-full overflow-hidden">
@@ -1060,7 +1061,7 @@ export default function DesignViewer({
         onRegionFillDelta={handleRegionFillDelta}
         onRegionUndoDelta={handleRegionUndoDelta}
         onRegionClear={handleRegionClear}
-        onDownloadOrderSheet={tierInfo.tier !== "demo" ? handleDownloadOrderSheet : undefined}
+        onDownloadOrderSheet={!isLimitedTier(tierInfo.tier) ? handleDownloadOrderSheet : undefined}
         additionalInstructions={additionalInstructions}
         onAdditionalInstructionsChange={setAdditionalInstructions}
         orderSheetBusy={orderSheetBusy}
