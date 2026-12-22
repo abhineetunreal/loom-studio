@@ -8,6 +8,7 @@ import AiPromptBar from "@/components/ai/AiPromptBar";
 import { AiProvider } from "@/components/ai/AiContext";
 import { signOutAction } from "@/app/actions/auth";
 import SignInLink from "@/components/SignInLink";
+import RequestAccessButton from "@/components/RequestAccessButton";
 import { useIsEmbedded } from "@/lib/use-embedded";
 import { isLimitedTier, type DesignSummary, type TierInfo } from "@/types";
 
@@ -90,7 +91,7 @@ export default function AppShell({ designs, tierInfo, canUpload, user, tenant, p
           }`}
         >
           {tierInfo.pendingApproval ? (
-            <span>Thanks — your full access is being set up, usually within a day. Keep exploring; yarn codes and saving unlock once we&apos;ve approved you.</span>
+            <RequestAccessButton requested={tierInfo.accessRequested} />
           ) : (
             <>
               <span>You&apos;re trying the sample set.</span>

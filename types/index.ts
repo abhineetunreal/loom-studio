@@ -5,6 +5,8 @@ export type Tier = "demo" | "trial" | "full" | "admin";
 export type TierInfo = {
   tier: Tier;
   pendingApproval: boolean;
+  /** True once a trial user has explicitly clicked "Request full access". */
+  accessRequested: boolean;
 };
 
 /**

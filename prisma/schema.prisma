@@ -24,6 +24,7 @@ model Tenant {
   accentColor  String?  // secondary brand color
   domain       String?  @unique // custom domain for white-label routing
   adminEmail   String
+  notifyEmails String?  // comma-separated list who gets access-request emails for this brand
   ssoSecret    String?  // shared secret for SSO token verification
   websiteUrl   String?  // brand's main website URL for product linking
   apiKey       String?  @unique // per-tenant key for AI API endpoints
@@ -52,8 +53,10 @@ model TenantUser {
   name       String?
   role       UserRole @default(PENDING)
   authUserId String? // Supabase Auth user ID
-  provider   String? // "google" | "magic_link" | "password"
+  provider   String? // "google" | "magic_link" | "password" | "sso" | "invite"
   canUpload  Boolean  @default(false)
+  accessRequested   Boolean   @default(false) // user explicitly clicked "Request full access"
+  accessRequestedAt DateTime? // when they requested — used to sort requests in admin
   createdAt  DateTime @default(now())
 
   uploadedDesigns  Design[]

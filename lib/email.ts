@@ -18,37 +18,53 @@ type NotifyParams = {
 /**
  * Notify the admin that a new user arrived via SSO and is waiting for approval.
  */
-export async function sendNewPendingUserNotification(params: {
+/**
+ * Notify the brand's team that a trial user has explicitly requested full access.
+ * Recipients come from the tenant's own notify list (set per brand); if that's
+ * empty we fall back to the global NOTIFICATION_EMAIL env so nothing is silently
+ * dropped.
+ */
+export async function sendAccessRequestNotification(params: {
   userName: string;
   userEmail: string;
   tenantName: string;
+  tenantDisplayName: string;
+  recipients: string[];
+  adminUrl: string;
 }): Promise<void> {
-  const { userName, userEmail, tenantName } = params;
+  const { userName, userEmail, tenantName, tenantDisplayName, recipients, adminUrl } = params;
 
-  const to = process.env.NOTIFICATION_EMAIL;
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
-
-  if (!to) {
-    console.warn("NOTIFICATION_EMAIL not set — skipping pending-user notification");
+  // De-dup + clean the recipient list; fall back to the env address.
+  const to = Array.from(
+    new Set(
+      recipients
+        .map((e) => e.trim().toLowerCase())
+        .filter((e) => e.includes("@"))
+    )
+  );
+  if (to.length === 0 && process.env.NOTIFICATION_EMAIL) {
+    to.push(process.env.NOTIFICATION_EMAIL);
+  }
+  if (to.length === 0) {
+    console.warn(`No notify recipients for tenant ${tenantName} — skipping access-request email`);
     return;
   }
 
   const text = [
-    `New user awaiting approval`,
+    `${userName || userEmail} has requested full access to the ${tenantDisplayName} design studio.`,
     ``,
-    `Name:   ${userName}`,
+    `Name:   ${userName || "(not provided)"}`,
     `Email:  ${userEmail}`,
-    `Tenant: ${tenantName}`,
+    `Brand:  ${tenantDisplayName}`,
     ``,
-    `They signed in via WordPress SSO and currently have PENDING status.`,
-    `Approve or reject them in the Loom Studio admin panel:`,
-    appUrl ? `${appUrl}/admin` : `(admin panel)`,
+    `Review and approve them in the admin panel (they're flagged "Requested" at the top of the user list):`,
+    adminUrl,
   ].join("\n");
 
   await resend.emails.send({
-    from: "Loom Studio <noreply@carpetsbazaar.com>",
+    from: `${tenantDisplayName} <noreply@carpetsbazaar.com>`,
     to,
-    subject: `New user pending approval — ${userName} (${userEmail})`,
+    subject: `Access request — ${userName || userEmail} wants into the ${tenantDisplayName} studio`,
     text,
   });
 }

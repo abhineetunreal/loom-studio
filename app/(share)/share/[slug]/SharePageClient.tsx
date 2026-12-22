@@ -128,7 +128,7 @@ function recolorReducer(state: RecolorState, action: RecolorAction): RecolorStat
 }
 
 // ─── Share tier info (always "full" — no admin features, no demo restrictions)
-const SHARE_TIER_INFO: TierInfo = { tier: "full", pendingApproval: false };
+const SHARE_TIER_INFO: TierInfo = { tier: "full", pendingApproval: false, accessRequested: false };
 
 // ─── Component ──────────────────────────────────────────────────────────────
 

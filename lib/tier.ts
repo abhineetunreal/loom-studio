@@ -20,42 +20,46 @@ export type TierInfo = {
   tier: Tier;
   /** True when the user is authenticated but their account hasn't been approved yet. */
   pendingApproval: boolean;
+  /** True once a trial user has explicitly clicked "Request full access". */
+  accessRequested: boolean;
 };
+
+const DEMO: TierInfo = { tier: "demo", pendingApproval: false, accessRequested: false };
 
 /**
  * Returns the full tier info for the current session user within a tenant.
  */
 export async function getTierForUser(tenantId: string): Promise<TierInfo> {
   const session = await getSession();
-  if (!session?.user.email) return { tier: "demo", pendingApproval: false };
+  if (!session?.user.email) return DEMO;
 
   // Platform-level users get admin access to every tenant
   const platformUser = await db.platformUser.findUnique({
     where: { email: session.user.email },
     select: { role: true },
   });
-  if (platformUser) return { tier: "admin", pendingApproval: false };
+  if (platformUser) return { tier: "admin", pendingApproval: false, accessRequested: false };
 
   const tenantUser = await db.tenantUser.findUnique({
     where: {
       tenantId_email: { tenantId, email: session.user.email },
     },
-    select: { role: true },
+    select: { role: true, accessRequested: true },
   });
 
-  if (!tenantUser) return { tier: "demo", pendingApproval: false };
+  if (!tenantUser) return DEMO;
 
   switch (tenantUser.role) {
     case "OWNER":
     case "ADMIN":
-      return { tier: "admin", pendingApproval: false };
+      return { tier: "admin", pendingApproval: false, accessRequested: false };
     case "APPROVED":
-      return { tier: "full", pendingApproval: false };
+      return { tier: "full", pendingApproval: false, accessRequested: false };
     case "PENDING":
-      return { tier: "trial", pendingApproval: true };
+      return { tier: "trial", pendingApproval: true, accessRequested: tenantUser.accessRequested };
     default:
       // DEMO role
-      return { tier: "demo", pendingApproval: false };
+      return DEMO;
   }
 }
 
@@ -65,7 +69,7 @@ export async function getTierForUser(tenantId: string): Promise<TierInfo> {
  */
 export async function getDefaultTierInfo(): Promise<TierInfo> {
   const tenant = await getCurrentTenant();
-  if (!tenant) return { tier: "demo", pendingApproval: false };
+  if (!tenant) return DEMO;
   return getTierForUser(tenant.id);
 }
 

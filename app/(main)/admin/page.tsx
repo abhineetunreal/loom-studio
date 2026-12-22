@@ -29,7 +29,11 @@ export default async function AdminPage() {
   ] = await Promise.all([
     db.tenantUser.findMany({
       where: { tenantId: tenant.id },
-      orderBy: { createdAt: "desc" },
+      orderBy: [
+        { accessRequested: "desc" }, // users who asked for access float to the top
+        { accessRequestedAt: "desc" },
+        { createdAt: "desc" },
+      ],
     }),
     db.tenantUser.count({ where: { tenantId: tenant.id } }),
     db.tenantUser.count({ where: { tenantId: tenant.id, role: "PENDING" } }),
@@ -68,6 +72,7 @@ export default async function AdminPage() {
         role: u.role,
         canUpload: u.canUpload,
         provider: u.provider ?? null,
+        accessRequested: u.accessRequested,
         createdAt: u.createdAt.toISOString(),
       }))}
       stats={{ totalUsers, pendingCount, approvedCount, submissionsThisMonth }}

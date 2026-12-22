@@ -3,7 +3,6 @@ import { db } from "@/lib/db";
 import { createAdminClient } from "@/lib/supabase";
 import { createAuthClient } from "@/lib/supabase-server";
 import { verifySSOToken } from "@/lib/sso";
-import { sendNewPendingUserNotification } from "@/lib/email";
 import { EMBED_COOKIE, embedCookieOptions } from "@/lib/embed";
 
 export async function GET(request: NextRequest) {
@@ -90,6 +89,10 @@ export async function GET(request: NextRequest) {
   });
 
   if (!existing) {
+    // Create the user silently as a trial (PENDING) member. We do NOT notify
+    // the team here — simply logging in and opening the studio is not a request
+    // for access. The notification fires only when they explicitly click
+    // "Request full access" (see /api/access/request).
     await db.tenantUser.create({
       data: {
         tenantId: tenant.id,
@@ -99,13 +102,6 @@ export async function GET(request: NextRequest) {
         provider: "sso",
       },
     });
-
-    // Notify admin about the new pending user (fire-and-forget)
-    sendNewPendingUserNotification({
-      userName: name ?? email,
-      userEmail: email,
-      tenantName: tenant.name,
-    }).catch((err) => console.error("Failed to send pending-user notification:", err));
   }
 
   // ── Exchange the token for a session SERVER-SIDE ─────────────────────────
