@@ -7,6 +7,8 @@ import LeftPanel from "@/components/catalog/LeftPanel";
 import AiPromptBar from "@/components/ai/AiPromptBar";
 import { AiProvider } from "@/components/ai/AiContext";
 import { signOutAction } from "@/app/actions/auth";
+import SignInLink from "@/components/SignInLink";
+import { useIsEmbedded } from "@/lib/embed";
 import type { DesignSummary, TierInfo } from "@/types";
 
 type UserInfo = {
@@ -37,13 +39,17 @@ type Props = {
   tenant: TenantBranding | null;
   previewAsEmail: string | null;
   isPlatformUser: boolean;
+  /** Rendered inside a host site iframe — hide our header, defer sign-in to the host. */
+  embedded?: boolean;
   children: React.ReactNode;
 };
 
 
-export default function AppShell({ designs, tierInfo, canUpload, user, tenant, previewAsEmail, isPlatformUser, children }: Props) {
+export default function AppShell({ designs, tierInfo, canUpload, user, tenant, previewAsEmail, isPlatformUser, embedded = false, children }: Props) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  // Cookie hint from the server, with client-side iframe detection as fallback
+  const isEmbedded = useIsEmbedded(embedded);
 
   const showBanner = tierInfo.tier === "demo";
 
@@ -87,17 +93,30 @@ export default function AppShell({ designs, tierInfo, canUpload, user, tenant, p
           ) : (
             <>
               <span>You&apos;re viewing a demo.</span>
-              <Link
-                href="/auth/signin"
+              <SignInLink
+                embedded={isEmbedded}
                 className="font-medium underline underline-offset-2 hover:text-stone-900 transition-colors"
               >
                 Sign in for full access →
-              </Link>
+              </SignInLink>
             </>
           )}
         </div>
       )}
 
+      {isEmbedded ? (
+        /* Embedded: host page provides branding + sign-in; keep only the mobile catalogue toggle */
+        <div className="lg:hidden border-b border-stone-200 px-2 py-1.5 flex items-center shrink-0 bg-white z-10">
+          <button
+            className="p-1.5 rounded-lg hover:bg-stone-100 text-stone-500 transition-colors"
+            onClick={() => setMobileOpen(true)}
+            aria-label="Open design browser"
+          >
+            <MenuIcon />
+          </button>
+          <span className="ml-2 text-xs text-stone-500">Designs</span>
+        </div>
+      ) : (
       <header className="border-b border-stone-200 px-4 py-3 flex items-center gap-3 shrink-0 bg-white z-10">
         <button
           className="lg:hidden p-1.5 rounded-lg hover:bg-stone-100 text-stone-500 transition-colors"
@@ -134,6 +153,7 @@ export default function AppShell({ designs, tierInfo, canUpload, user, tenant, p
           </Link>
         )}
       </header>
+      )}
 
       {/* AI prompt bar — super admin only */}
       {isPlatformUser && <AiPromptBar />}

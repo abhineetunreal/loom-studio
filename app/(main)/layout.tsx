@@ -9,6 +9,7 @@ import { getPrivateCollectionAccess } from "@/lib/collections";
 import { getUser } from "@/lib/auth";
 import AppShell from "@/components/AppShell";
 import { resolveDesignImageUrls } from "@/lib/design-urls";
+import { EMBED_COOKIE } from "@/lib/embed";
 import type { DesignSummary } from "@/types";
 
 export default async function MainLayout({
@@ -46,6 +47,9 @@ export default async function MainLayout({
   // Admin "View as user" preview: read the cookie set from the admin panel.
   // Only admins can use this — verified by checking tier.
   const cookieStore = await cookies();
+  // Embed mode: set by /api/auth/sso when the studio is loaded inside a host
+  // site's iframe. The host owns sign-in, so we hide our own chrome.
+  const embedded = cookieStore.get(EMBED_COOKIE)?.value === "1";
   const previewAsEmail =
     isAdmin && cookieStore.get("previewAsUser")?.value
       ? cookieStore.get("previewAsUser")!.value
@@ -125,6 +129,7 @@ export default async function MainLayout({
       tenant={tenantBranding}
       previewAsEmail={previewAsEmail ?? null}
       isPlatformUser={isPlatformUser}
+      embedded={embedded}
     >
       {children}
     </AppShell>

@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase";
 import { createAuthClient } from "@/lib/supabase-server";
 import { verifySSOToken } from "@/lib/sso";
 import { sendNewPendingUserNotification } from "@/lib/email";
+import { EMBED_COOKIE, embedCookieOptions } from "@/lib/embed";
 
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
@@ -14,15 +15,26 @@ export async function GET(request: NextRequest) {
   // Only allow relative URLs for `next` to prevent open redirect attacks
   const next = rawNext && rawNext.startsWith("/") ? rawNext : null;
 
+  // Every visit to this endpoint comes from a host-site iframe (WordPress
+  // shortcode). Mark the browser as "embedded" so the app hides its own
+  // header / sign-in UI and defers login to the host page.
+  const go = (path: string) => {
+    const res = NextResponse.redirect(new URL(path, origin));
+    res.cookies.set(EMBED_COOKIE, "1", embedCookieOptions);
+    return res;
+  };
+
   // ── Session check: skip SSO flow if already logged in ─────────────────────
   const supabase = await createAuthClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (user) {
-    return NextResponse.redirect(new URL(next ?? "/", origin));
+    return go(next ?? "/");
   }
 
+  // Logged-out host visitor: no token. Show the demo catalogue in embed mode
+  // (the host page's own sign-in button is the way in).
   if (!token || !tenantSlug) {
-    return NextResponse.redirect(new URL("/?error=sso_missing_params", origin));
+    return go(next ?? "/");
   }
 
   // Look up tenant by slug
@@ -32,7 +44,7 @@ export async function GET(request: NextRequest) {
   });
 
   if (!tenant || !tenant.ssoSecret) {
-    return NextResponse.redirect(new URL("/?error=sso_not_configured", origin));
+    return go("/?error=sso_not_configured");
   }
 
   // Verify token signature and expiry
@@ -40,7 +52,7 @@ export async function GET(request: NextRequest) {
   try {
     payload = verifySSOToken(token, tenant.ssoSecret);
   } catch {
-    return NextResponse.redirect(new URL("/?error=sso_invalid_token", origin));
+    return go("/?error=sso_invalid_token");
   }
 
   const { email, name } = payload;
@@ -66,7 +78,7 @@ export async function GET(request: NextRequest) {
 
   if (linkError || !linkData?.properties?.hashed_token) {
     console.error("SSO generateLink failed:", linkError?.message ?? "no hashed_token");
-    return NextResponse.redirect(new URL("/?error=sso_link_failed", origin));
+    return go("/?error=sso_link_failed");
   }
 
   const hashedToken = linkData.properties.hashed_token;
@@ -106,9 +118,9 @@ export async function GET(request: NextRequest) {
 
   if (otpError) {
     console.error("SSO verifyOtp failed:", otpError.message);
-    return NextResponse.redirect(new URL("/?error=sso_session_failed", origin));
+    return go("/?error=sso_session_failed");
   }
 
   // Session cookies are now set on the response — redirect to home
-  return NextResponse.redirect(new URL(next ?? "/", origin));
+  return go(next ?? "/");
 }
