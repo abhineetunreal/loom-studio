@@ -1,11 +1,18 @@
 // ─── Tier ─────────────────────────────────────────────────────────────────────
 
-export type Tier = "demo" | "full" | "admin";
+export type Tier = "demo" | "trial" | "full" | "admin";
 
 export type TierInfo = {
   tier: Tier;
   pendingApproval: boolean;
 };
+
+/**
+ * demo and trial are the "limited" tiers: yarn codes hidden, no save, no
+ * colourway requests. They differ only in catalogue scope — demo sees the
+ * sample (isDemo) designs, trial (signed up, awaiting approval) sees all.
+ */
+export const isLimitedTier = (tier: Tier): boolean => tier === "demo" || tier === "trial";
 
 // ─── Palette ──────────────────────────────────────────────────────────────────
 

@@ -2,8 +2,10 @@
 //
 // Tier  │ Who                                   │ What they see
 // ──────┼───────────────────────────────────────┼────────────────────────────────
-// demo  │ Unauthenticated, PENDING, DEMO role   │ isDemo designs only; yarn codes
-//       │                                       │ hidden; no submission button
+// demo  │ Unauthenticated, DEMO role            │ isDemo designs only; yarn codes
+//       │                                       │ hidden; no save / request
+// trial │ PENDING role (signed up, unapproved)  │ ALL public designs; yarn codes
+//       │                                       │ still hidden; no save / request
 // full  │ APPROVED role                         │ All designs, all yarn codes
 // admin │ ADMIN or OWNER role                   │ Full + admin features
 
@@ -11,7 +13,8 @@ import { db } from "./db";
 import { getSession } from "./auth";
 import { getCurrentTenant } from "./tenant";
 
-export type Tier = "demo" | "full" | "admin";
+export type { Tier } from "@/types";
+import type { Tier } from "@/types";
 
 export type TierInfo = {
   tier: Tier;
@@ -49,7 +52,7 @@ export async function getTierForUser(tenantId: string): Promise<TierInfo> {
     case "APPROVED":
       return { tier: "full", pendingApproval: false };
     case "PENDING":
-      return { tier: "demo", pendingApproval: true };
+      return { tier: "trial", pendingApproval: true };
     default:
       // DEMO role
       return { tier: "demo", pendingApproval: false };

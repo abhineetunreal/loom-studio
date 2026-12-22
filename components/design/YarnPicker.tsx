@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useMemo } from "react";
+import { isLimitedTier } from "@/types";
 import { hexToRgb } from "@/lib/recolor";
 import type { PaletteEntry, TierInfo, YarnOption } from "@/types";
 
@@ -54,7 +55,7 @@ export default function YarnPicker({
     initialLibrary && libraries.includes(initialLibrary) ? initialLibrary : libraries[0] ?? ""
   );
   const [query, setQuery] = useState("");
-  const isDemo = tierInfo.tier === "demo";
+  const isDemo = isLimitedTier(tierInfo.tier); // demo + trial: yarn codes hidden
   const [previewYarn, setPreviewYarn] = useState<YarnOption | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 

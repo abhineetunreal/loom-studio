@@ -638,14 +638,14 @@ export default function CanvasZone({
             {/* Request colorway (primary) — hidden when onRequestColorway is not provided */}
             {onRequestColorway && (
               tierInfo.pendingApproval ? (
-                <p className="pointer-events-auto text-xs px-3 py-2 text-amber-700 bg-amber-50/95 rounded-lg border border-amber-200 shadow whitespace-nowrap">
-                  Account pending approval
+                <p className="pointer-events-auto text-xs px-3 py-2 text-amber-800 bg-amber-50/95 rounded-lg border border-amber-200 shadow whitespace-nowrap">
+                  Request &amp; save unlock once we&apos;ve approved you
                 </p>
               ) : tierInfo.tier === "demo" ? (
                 <SignInLink
                   className="pointer-events-auto text-xs px-4 py-2 rounded-lg bg-stone-900 text-white shadow hover:bg-stone-700 transition-colors whitespace-nowrap"
                 >
-                  Sign in to request
+                  Sign in to request this colourway
                 </SignInLink>
               ) : (
                 <button

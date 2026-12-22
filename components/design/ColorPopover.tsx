@@ -22,6 +22,7 @@
  */
 
 import { useRef } from "react";
+import { isLimitedTier } from "@/types";
 import type { PaletteEntry, TierInfo, YarnOption } from "@/types";
 
 const CARD_W = 224; // estimated width (matches w-56 = 224px)
@@ -55,7 +56,7 @@ export default function ColorPopover({
   tierInfo,
   yarnLibraryName,
 }: Props) {
-  const isDemo = tierInfo.tier === "demo";
+  const isDemo = isLimitedTier(tierInfo.tier); // demo + trial: yarn codes hidden
   const cardRef = useRef<HTMLDivElement>(null);
 
   // Show the original reference line only when the color has been changed away from its initial match
