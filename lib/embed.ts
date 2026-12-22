@@ -6,8 +6,6 @@
 // and, when a sign-in is needed, ask the parent page to handle it via
 // postMessage instead of showing Supabase's own auth screens.
 
-import { useSyncExternalStore } from "react";
-
 export const EMBED_COOKIE = "ls_embed";
 export const EMBED_COOKIE_MAX_AGE = 60 * 60 * 24; // 1 day
 
@@ -39,17 +37,3 @@ export function requestHostSignIn(): void {
   window.parent.postMessage({ type: EMBED_SIGNIN_MESSAGE }, "*");
 }
 
-const noopSubscribe = () => () => {};
-
-/**
- * React hook: true when embedded. `serverHint` is the ls_embed cookie value
- * known at render time; client-side iframe detection is the fallback.
- * Uses useSyncExternalStore so the value is stable and hydration-safe.
- */
-export function useIsEmbedded(serverHint = false): boolean {
-  return useSyncExternalStore(
-    noopSubscribe,
-    () => serverHint || isInIframe(),
-    () => serverHint,
-  );
-}

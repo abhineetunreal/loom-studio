@@ -8,7 +8,7 @@ import AiPromptBar from "@/components/ai/AiPromptBar";
 import { AiProvider } from "@/components/ai/AiContext";
 import { signOutAction } from "@/app/actions/auth";
 import SignInLink from "@/components/SignInLink";
-import { useIsEmbedded } from "@/lib/embed";
+import { useIsEmbedded } from "@/lib/use-embedded";
 import type { DesignSummary, TierInfo } from "@/types";
 
 type UserInfo = {

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { requestHostSignIn, useIsEmbedded } from "@/lib/embed";
+import { requestHostSignIn } from "@/lib/embed";
+import { useIsEmbedded } from "@/lib/use-embedded";
 
 type Props = {
   className?: string;
