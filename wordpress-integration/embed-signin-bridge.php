@@ -34,8 +34,25 @@ add_action( 'wp_footer', function () {
 		var LOGIN_URL = <?php echo wp_json_encode( $login_url ); ?>;
 		window.addEventListener('message', function (e) {
 			if (e.origin !== STUDIO_ORIGIN) return;
-			if (!e.data || e.data.type !== 'loom-studio:sign-in') return;
-			window.location.href = LOGIN_URL;
+			if (!e.data) return;
+
+			// Sign-in bridge
+			if (e.data.type === 'loom-studio:sign-in') {
+				window.location.href = LOGIN_URL;
+				return;
+			}
+
+			// Chat widget bridge — open the host page's chat widget
+			if (e.data.type === 'loom-studio:open-chat') {
+				if (typeof window.Tawk_API === 'object' && window.Tawk_API) {
+					window.Tawk_API.maximize();
+				} else if (typeof window.$crisp === 'object') {
+					window.$crisp.push(['do', 'chat:open']);
+				} else if (typeof window.zE === 'function') {
+					window.zE('messenger', 'open');
+				}
+				return;
+			}
 		});
 	})();
 	</script>
