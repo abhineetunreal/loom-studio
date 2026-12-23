@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 // Removed next/image — plain <img> avoids /_next/image 400s on Vercel cold starts
 import LeftPanel from "@/components/catalog/LeftPanel";
 import AiPromptBar from "@/components/ai/AiPromptBar";
@@ -51,11 +52,24 @@ export default function AppShell({ designs, tierInfo, canUpload, user, tenant, p
   const [mobileOpen, setMobileOpen] = useState(false);
   // Cookie hint from the server, with client-side iframe detection as fallback
   const isEmbedded = useIsEmbedded(embedded);
+  const pathname = usePathname();
+
+  // Landing hero gets the full viewport — hide AppShell chrome (header + left panel)
+  const isLandingPage = pathname === "/" || pathname === "";
 
   const showBanner = isLimitedTier(tierInfo.tier);
   const canSave = !isLimitedTier(tierInfo.tier);
 
   const Wrapper = isPlatformUser ? AiProvider : ({ children: c }: { children: React.ReactNode }) => <>{c}</>;
+
+  // Landing page: render children full-width without AppShell chrome
+  if (isLandingPage) {
+    return (
+      <Wrapper>
+        <main className="flex-1 overflow-y-auto min-w-0">{children}</main>
+      </Wrapper>
+    );
+  }
 
   return (
     <Wrapper>
