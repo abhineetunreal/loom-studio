@@ -1,15 +1,100 @@
 @import "tailwindcss";
 
+/* ─── Carpets Bazaar Design Tokens ──────────────────────────── */
+/* Extracted from CarpetsBazaar_Ui Figma file (Dec 2026)        */
+/* All screens share these; components use the token names,     */
+/* never raw hex values.                                        */
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* ── Surfaces ── */
+  --cb-page: #efe9e5;
+  --cb-surface: #fbfaf8;
+  --cb-surface-warm: #faf3ec;
+  --cb-surface-raised: #ffffff;
+  --cb-surface-muted: #f4efec;
+  --cb-surface-tinted: #e8e1de;
+  --cb-surface-card: #fffcfa;
+  --cb-surface-step1: #fffdfa;
+
+  /* ── Borders ── */
+  --cb-border-default: #ddd4cf;
+  --cb-border-strong: #301b1f;
+  --cb-border-subtle: #c7b9b3;
+  --cb-border-card: #dfd3cb;
+
+  /* ── Text ── */
+  --cb-primary: #301b1f;
+  --cb-primary-alt: #2b2421;
+  --cb-secondary: #6b615d;
+  --cb-secondary-alt: #7a706c;
+  --cb-tertiary: #655650;
+  --cb-text-card: #302421;
+
+  /* ── Actions ── */
+  --cb-action: #301b1f;
+  --cb-action-hover: #402529;
+  --cb-action-muted: #4f3d40;
+
+  /* ── Accent ── */
+  --cb-accent-dot: #8fa5b8;
+
+  /* ── Nav ── */
+  --cb-nav-bg: #301b1f;
+  --cb-nav-bar: #402529;
+  --cb-nav-link: #cfc6c2;
+  --cb-nav-text: #e9dfda;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* ── Colors ── */
+  --color-cb-page: var(--cb-page);
+  --color-cb-surface: var(--cb-surface);
+  --color-cb-surface-warm: var(--cb-surface-warm);
+  --color-cb-surface-raised: var(--cb-surface-raised);
+  --color-cb-surface-muted: var(--cb-surface-muted);
+  --color-cb-surface-tinted: var(--cb-surface-tinted);
+  --color-cb-surface-card: var(--cb-surface-card);
+  --color-cb-surface-step1: var(--cb-surface-step1);
+
+  --color-cb-border-default: var(--cb-border-default);
+  --color-cb-border-strong: var(--cb-border-strong);
+  --color-cb-border-subtle: var(--cb-border-subtle);
+  --color-cb-border-card: var(--cb-border-card);
+
+  --color-cb-primary: var(--cb-primary);
+  --color-cb-primary-alt: var(--cb-primary-alt);
+  --color-cb-secondary: var(--cb-secondary);
+  --color-cb-secondary-alt: var(--cb-secondary-alt);
+  --color-cb-tertiary: var(--cb-tertiary);
+  --color-cb-text-card: var(--cb-text-card);
+
+  --color-cb-action: var(--cb-action);
+  --color-cb-action-hover: var(--cb-action-hover);
+  --color-cb-action-muted: var(--cb-action-muted);
+
+  --color-cb-accent-dot: var(--cb-accent-dot);
+
+  --color-cb-nav-bg: var(--cb-nav-bg);
+  --color-cb-nav-bar: var(--cb-nav-bar);
+  --color-cb-nav-link: var(--cb-nav-link);
+  --color-cb-nav-text: var(--cb-nav-text);
+
+  /* ── Typography ── */
+  --font-sans: var(--font-figtree), system-ui, sans-serif;
+
+  /* ── Border Radius ── */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-pill: 999px;
+
+  /* ── Shadows ── */
+  --shadow-card: 0px 4px 6px -1px rgba(0, 0, 0, 0.1), 0px 2px 4px -2px rgba(0, 0, 0, 0.1);
+  --shadow-tile: 0px 3px 9px rgba(48, 27, 31, 0.1);
+  --shadow-rug: 0px 12px 24px rgba(48, 27, 31, 0.25);
+  --shadow-rug-ring: 0px 0px 0px 1px rgba(48, 27, 31, 0.3), 0px 12px 24px rgba(48, 27, 31, 0.25);
+  --shadow-design-card: 2px 5px 12px rgba(48, 36, 33, 0.15);
 }
 
 /* App is always light-themed — no dark mode override.
@@ -17,10 +102,12 @@
    causing inherited text to render as near-invisible light grey. */
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--cb-page);
+  color: var(--cb-primary);
+  font-family: var(--font-sans);
 }
+
+/* ─── Utility Animations ─── */
 
 @keyframes fade-in {
   from { opacity: 0; transform: translateX(-50%) translateY(4px); }
@@ -30,4 +117,3 @@ body {
 .animate-fade-in {
   animation: fade-in 0.25s ease forwards;
 }
-
