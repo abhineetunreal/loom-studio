@@ -257,21 +257,18 @@ export default function LandingHero() {
             <button
               type="button"
               onClick={() => {
-                // Try to open the chat widget on the parent WP page
-                // Common chat widget APIs (try each in order)
-                const w = window as Record<string, unknown>;
-                if (typeof w.Tawk_API === "object" && w.Tawk_API) {
-                  (w.Tawk_API as { maximize?: () => void }).maximize?.();
-                } else if (typeof w.$crisp === "object") {
-                  (w.$crisp as { push: (a: unknown[]) => void }).push(["do", "chat:open"]);
-                } else if (typeof w.zE === "function") {
-                  (w.zE as (...a: unknown[]) => void)("messenger", "open");
-                } else if (window.parent !== window) {
-                  // Embedded in iframe — ask the host page to open its chat widget
+                // Open Tawk.to chat widget on the parent WP page via postMessage
+                if (window.parent !== window) {
                   window.parent.postMessage(
                     { type: "loom-studio:open-chat" },
                     "*"
                   );
+                } else {
+                  // Direct visit (not in iframe) — try Tawk_API directly
+                  const w = window as Record<string, unknown>;
+                  if (typeof w.Tawk_API === "object" && w.Tawk_API) {
+                    (w.Tawk_API as { maximize?: () => void }).maximize?.();
+                  }
                 }
               }}
               className="bg-cb-surface-raised border border-cb-border-strong text-cb-primary font-semibold text-sm px-3.5 h-12 rounded-md flex items-center gap-2 hover:bg-cb-surface transition-colors"
