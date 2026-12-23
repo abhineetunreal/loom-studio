@@ -257,18 +257,15 @@ export default function LandingHero() {
             <button
               type="button"
               onClick={() => {
-                // Open Tawk.to chat widget on the parent WP page via postMessage
+                // Open Tawk.to chat — always postMessage when embedded
                 if (window.parent !== window) {
                   window.parent.postMessage(
                     { type: "loom-studio:open-chat" },
                     "*"
                   );
-                } else {
-                  // Direct visit (not in iframe) — try Tawk_API directly
-                  const w = window as Record<string, unknown>;
-                  if (typeof w.Tawk_API === "object" && w.Tawk_API) {
-                    (w.Tawk_API as { maximize?: () => void }).maximize?.();
-                  }
+                } else if ("Tawk_API" in window) {
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  (window as any).Tawk_API?.maximize?.();
                 }
               }}
               className="bg-cb-surface-raised border border-cb-border-strong text-cb-primary font-semibold text-sm px-3.5 h-12 rounded-md flex items-center gap-2 hover:bg-cb-surface transition-colors"
