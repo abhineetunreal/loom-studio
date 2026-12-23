@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { getCurrentTenant } from "@/lib/tenant";
 import { sendAccessRequestNotification } from "@/lib/email";
+import { sendTelegramMessage, escapeHtml } from "@/lib/telegram";
 
 /**
  * A trial (PENDING) user explicitly asks for full studio access.
@@ -66,6 +67,15 @@ export async function POST() {
     recipients,
     adminUrl: origin ? `${origin}/admin` : "(admin panel)",
   }).catch((err) => console.error("Failed to send access-request notification:", err));
+
+  // Telegram alert to the brand's admin chat — fire-and-forget, never blocks the request.
+  const who = (tenantUser.name?.trim() || email);
+  sendTelegramMessage({
+    text:
+      `\uD83C\uDFA8 <b>Full-access request</b> \u2014 ${escapeHtml(tenant.displayName ?? tenant.name)}\n` +
+      `${escapeHtml(who)} (${escapeHtml(email)}) has asked for full access to the design studio.\n` +
+      (origin ? `Review &amp; approve: ${origin}/admin` : ``),
+  }).catch((err) => console.error("Failed to send Telegram access-request alert:", err));
 
   return NextResponse.json({ ok: true });
 }
