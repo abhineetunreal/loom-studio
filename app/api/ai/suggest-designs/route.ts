@@ -91,7 +91,14 @@ Reply with JSON only: {"picks":[{"index":0,"reason":"..."}]}`;
     text = res.content.map((c) => (c.type === "text" ? c.text : "")).join("");
   } catch (err) {
     console.error("[suggest-designs] model error", err);
-    return NextResponse.json({ error: "Ask Ai is unavailable right now." }, { status: 502 });
+    // Sanitised detail so the failure is diagnosable without Vercel log access.
+    // Never includes the key; messages from the SDK describe status/model only.
+    const e = err as { status?: number; name?: string; message?: string };
+    const detail = `${e.name ?? "Error"}${e.status ? ` ${e.status}` : ""}: ${String(e.message ?? "").slice(0, 160)}`;
+    return NextResponse.json(
+      { error: "Ask Ai is unavailable right now.", detail },
+      { status: 502 }
+    );
   }
 
   const picks: Pick[] = [];
