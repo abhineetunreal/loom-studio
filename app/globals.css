@@ -117,3 +117,7 @@ body {
 .animate-fade-in {
   animation: fade-in 0.25s ease forwards;
 }
+
+/* Hide scrollbars on horizontal chip/card rows (mobile) */
+.no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

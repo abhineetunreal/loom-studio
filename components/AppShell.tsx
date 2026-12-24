@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 // Removed next/image — plain <img> avoids /_next/image 400s on Vercel cold starts
 import LeftPanel from "@/components/catalog/LeftPanel";
+import DesignCatalogue from "@/components/landing/DesignCatalogue";
 import AiPromptBar from "@/components/ai/AiPromptBar";
 import { AiProvider } from "@/components/ai/AiContext";
 import { signOutAction } from "@/app/actions/auth";
@@ -54,19 +55,24 @@ export default function AppShell({ designs, tierInfo, canUpload, user, tenant, p
   const isEmbedded = useIsEmbedded(embedded);
   const pathname = usePathname();
 
-  // Landing hero gets the full viewport — hide AppShell chrome (header + left panel)
+  // Full-page screens (no header / left panel):
+  //   "/"        → landing hero
+  //   "/designs" → Step 1 catalogue, rendered here from the same tier-filtered
+  //                design list the left panel uses (no duplicate query)
   const isLandingPage = pathname === "/" || pathname === "";
+  const isCataloguePage = pathname === "/designs";
 
   const showBanner = isLimitedTier(tierInfo.tier);
   const canSave = !isLimitedTier(tierInfo.tier);
 
   const Wrapper = isPlatformUser ? AiProvider : ({ children: c }: { children: React.ReactNode }) => <>{c}</>;
 
-  // Landing page: render children full-width without AppShell chrome
-  if (isLandingPage) {
+  if (isLandingPage || isCataloguePage) {
     return (
       <Wrapper>
-        <main className="flex-1 overflow-y-auto min-w-0">{children}</main>
+        <main className="flex-1 overflow-y-auto min-w-0">
+          {isCataloguePage ? <DesignCatalogue designs={designs} /> : children}
+        </main>
       </Wrapper>
     );
   }
