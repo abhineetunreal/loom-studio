@@ -1,0 +1,552 @@
+"use client";
+
+// ───────────────────────────────────────────────────────────────────────────
+// Desktop recolour tool — new design (CarpetsBazaar_Ui · Tool · Manual Mode).
+// Isolated from DesignViewer so the mobile rebuild and this desktop rebuild
+// never touch the same file. Reuses the proven RecolorCanvas engine; keeps its
+// own small recolour reducer for undo/redo.
+//
+// PR1 scope: Manual Mode — working canvas, Global-select colour list with real
+// palette data, manual recolour via yarn picker, texture toggle, full chrome
+// (stepper, breadcrumb, view switch, mode pill, edit controls, right panel).
+// Regional Select, Auto/Ask-AI, knot-size wiring, reference, history, boards,
+// compare and Request Colourway are laid out here and made functional in the
+// follow-up PRs.
+// ───────────────────────────────────────────────────────────────────────────
+
+import { useMemo, useReducer, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import RecolorCanvas, { type RecolorCanvasHandle } from "@/components/design/RecolorCanvas";
+import type { PaletteEntry, YarnOption } from "@/types";
+import * as I from "./icons";
+
+type ColorMap = Record<string, YarnOption | null>;
+type RState = { current: ColorMap; past: ColorMap[]; future: ColorMap[] };
+type RAction =
+  | { type: "set"; hex: string; yarn: YarnOption | null }
+  | { type: "undo" }
+  | { type: "redo" }
+  | { type: "reset" };
+
+function recolorReducer(state: RState, action: RAction): RState {
+  switch (action.type) {
+    case "set": {
+      const next = { ...state.current, [action.hex]: action.yarn };
+      return { current: next, past: [...state.past, state.current], future: [] };
+    }
+    case "undo": {
+      if (state.past.length === 0) return state;
+      const prev = state.past[state.past.length - 1];
+      return {
+        current: prev,
+        past: state.past.slice(0, -1),
+        future: [state.current, ...state.future],
+      };
+    }
+    case "redo": {
+      if (state.future.length === 0) return state;
+      const [next, ...rest] = state.future;
+      return { current: next, past: [...state.past, state.current], future: rest };
+    }
+    case "reset":
+      return { current: {}, past: [...state.past, state.current], future: [] };
+    default:
+      return state;
+  }
+}
+
+// ── Friendly colour name from a hex (fallback until authored region names exist)
+function nameFromHex(hex: string): string {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2 / 255;
+  const d = max - min;
+  if (d < 18) return l > 0.75 ? "Linen" : l > 0.5 ? "Stone" : l > 0.28 ? "Slate" : "Charcoal";
+  let h = 0;
+  if (max === r) h = ((g - b) / d) % 6;
+  else if (max === g) h = (b - r) / d + 2;
+  else h = (r - g) / d + 4;
+  h = (h * 60 + 360) % 360;
+  if (h < 20 || h >= 345) return l < 0.45 ? "Rust" : "Blush";
+  if (h < 45) return l < 0.5 ? "Clay" : "Sand";
+  if (h < 70) return "Ochre";
+  if (h < 160) return l < 0.45 ? "Fern" : l < 0.6 ? "Sage" : "Moss";
+  if (h < 200) return "Teal";
+  if (h < 250) return l > 0.6 ? "Sky" : "Mist";
+  if (h < 290) return "Iris";
+  return "Mauve";
+}
+
+type Props = {
+  designId: string;
+  design: { name: string; width: number; height: number; palette: PaletteEntry[] };
+  imageUrl: string;
+  yarns: YarnOption[];
+  initialColorMap: Record<string, YarnOption | null>;
+  yarnLibraryName: string;
+  customerName?: string;
+};
+
+export default function DesktopWorkspace({
+  designId,
+  design,
+  imageUrl,
+  yarns,
+  initialColorMap,
+  yarnLibraryName,
+  customerName,
+}: Props) {
+  const router = useRouter();
+  const canvasRef = useRef<RecolorCanvasHandle>(null);
+
+  const [state, dispatch] = useReducer(
+    recolorReducer,
+    initialColorMap,
+    (init): RState => ({ current: { ...init }, past: [], future: [] })
+  );
+  const colorMap = state.current;
+
+  const [selectedHex, setSelectedHex] = useState<string | null>(null);
+  const [textureOn, setTextureOn] = useState(true);
+  const [knotSize, setKnotSize] = useState(0.65);
+  const [mode, setMode] = useState<"manual" | "auto" | "ask">("manual");
+  const [locked, setLocked] = useState<Set<string>>(new Set());
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [ready, setReady] = useState(false);
+
+  // Palette rows: real colours, sorted by coverage (biggest area first).
+  const rows = useMemo(
+    () =>
+      [...design.palette]
+        .filter((e) => e.percentage >= 0.5)
+        .sort((a, b) => b.percentage - a.percentage),
+    [design.palette]
+  );
+
+  const swatchHex = (hex: string) => colorMap[hex]?.hex ?? hex;
+
+  const libraryYarns = useMemo(() => {
+    const inLib = yarns.filter((y) => y.library === yarnLibraryName);
+    return inLib.length > 0 ? inLib : yarns;
+  }, [yarns, yarnLibraryName]);
+
+  const applyYarn = (hex: string, yarn: YarnOption) => {
+    if (locked.has(hex)) return;
+    dispatch({ type: "set", hex, yarn });
+  };
+
+  const toggle = (set: Set<string>, hex: string, upd: (s: Set<string>) => void) => {
+    const next = new Set(set);
+    if (next.has(hex)) next.delete(hex);
+    else next.add(hex);
+    upd(next);
+  };
+
+  const initial = (customerName || "You").trim().charAt(0).toUpperCase();
+
+  return (
+    <div className="fixed inset-0 z-40 bg-cb-page flex flex-col overflow-hidden font-sans text-cb-primary">
+      {/* ── Progress stepper ── */}
+      <div className="h-[65px] shrink-0 bg-cb-surface border-b border-cb-border-default flex items-center gap-4 px-6 lg:px-[120px]">
+        <Step n={1} label="Choose a design" state="done" />
+        <Line strong />
+        <Step n={2} label="Customise" state="current" />
+        <Line />
+        <Step n={3} label="Save & compare" state="upcoming" />
+        <Line />
+        <Step n={4} label="Place order" state="upcoming" />
+      </div>
+
+      {/* ── Workspace ── */}
+      <div className="flex-1 min-h-0 flex">
+        {/* Canvas column */}
+        <div className="flex-1 min-w-0 flex flex-col gap-4 p-6 bg-cb-page relative">
+          {/* Toolbar row */}
+          <div className="flex items-center w-full">
+            <button
+              onClick={() => router.push("/designs")}
+              className="flex-1 flex items-center gap-1.5 text-[13px] text-cb-secondary hover:text-cb-primary min-w-0"
+            >
+              <I.ChevronLeft />
+              <span className="font-medium">All designs</span>
+              <span className="text-cb-secondary">/</span>
+              <span className="font-semibold text-cb-primary truncate">{design.name}</span>
+            </button>
+
+            {/* View switcher */}
+            <div className="bg-cb-surface flex gap-0.5 items-center p-1 rounded-[20px] shrink-0">
+              <ViewTab active icon={<I.LayoutGrid />} label="Top view" />
+              <ViewTab icon={<I.Box />} label="3D view" disabled />
+              <ViewTab icon={<I.Sofa />} label="In my room" disabled />
+            </div>
+
+            <div className="flex-1 flex justify-end min-w-0">
+              <button className="bg-cb-surface flex gap-2 h-10 items-center px-4 rounded-[20px] text-[13px] font-medium text-cb-primary hover:bg-cb-surface-muted">
+                <I.Columns />
+                Compare (0)
+              </button>
+            </div>
+          </div>
+
+          {/* Hint */}
+          <p className="text-center text-[13px] text-cb-secondary shrink-0">
+            Pick a color to change it wherever it appears across the whole carpet
+          </p>
+
+          {/* Canvas */}
+          <div className="flex-1 min-h-0 flex items-center justify-center relative">
+            <div
+              className="h-full max-h-full max-w-full"
+              style={{ aspectRatio: `${design.width} / ${design.height}` }}
+            >
+              <RecolorCanvas
+                ref={canvasRef}
+                imageUrl={imageUrl}
+                width={design.width}
+                height={design.height}
+                palette={design.palette}
+                colorMap={colorMap}
+                selectedHex={selectedHex}
+                onColorPick={(hex) => setSelectedHex(hex)}
+                textureEnabled={textureOn}
+                designName={design.name}
+                tileMultiplier={knotSize}
+                mode="global"
+                onRenderComplete={() => setReady(true)}
+              />
+              {!ready && (
+                <div className="absolute inset-0 flex items-center justify-center text-cb-secondary text-sm">
+                  Loading…
+                </div>
+              )}
+            </div>
+
+            {/* Floating mode pill + edit controls */}
+            <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex flex-col items-center gap-3">
+              <div className="bg-white shadow-card flex gap-3 items-center px-[15px] py-3 rounded-lg">
+                <ModeBtn active={mode === "manual"} icon={<I.Pencil />} label="Manual" onClick={() => setMode("manual")} />
+                <ModeBtn active={mode === "auto"} icon={<I.Wand />} label="Auto" onClick={() => setMode("auto")} />
+                <ModeBtn active={mode === "ask"} icon={<I.Sparkles />} label="Ask Ai" onClick={() => setMode("ask")} />
+              </div>
+              <div className="bg-white shadow-card flex gap-0.5 h-11 items-center px-1.5 rounded-lg">
+                <IconBtn disabled={state.past.length === 0} onClick={() => dispatch({ type: "undo" })}><I.Undo /></IconBtn>
+                <IconBtn disabled={state.future.length === 0} onClick={() => dispatch({ type: "redo" })}><I.Redo /></IconBtn>
+                <span className="w-px h-5 bg-cb-border-default mx-0.5" />
+                <TextBtn onClick={() => dispatch({ type: "reset" })}><I.RotateCcw /> Reset</TextBtn>
+                <TextBtn disabled><I.Crop /> Crop</TextBtn>
+                <span className="w-px h-5 bg-cb-border-default mx-0.5" />
+                <IconBtn disabled><I.Minus /></IconBtn>
+                <span className="text-[13px] font-medium w-11 text-center">100%</span>
+                <IconBtn disabled><I.Plus /></IconBtn>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Right panel */}
+        <div className="w-[440px] shrink-0 bg-cb-surface border-l border-cb-border-default flex flex-col h-full">
+          {/* Account bar */}
+          <div className="h-16 shrink-0 border-b border-cb-border-default flex items-center gap-2 px-6">
+            <div className="flex-1 flex items-center gap-2 min-w-0">
+              <div className="size-7 rounded-full bg-cb-clay text-white flex items-center justify-center text-[13px] font-semibold shrink-0">
+                {initial}
+              </div>
+              <span className="text-sm font-medium text-cb-primary truncate">
+                {customerName || "Your design"}
+              </span>
+            </div>
+            <button className="h-9 px-3.5 rounded-md border border-cb-primary bg-white text-[13px] font-semibold flex items-center gap-2 hover:bg-cb-surface">
+              Save <I.ChevronDown width={14} height={14} />
+            </button>
+            <button className="h-9 px-3.5 rounded-md bg-cb-action text-white text-[13px] font-semibold flex items-center gap-2 hover:bg-cb-action-hover">
+              <I.Share /> Share
+            </button>
+          </div>
+
+          {/* Panel content */}
+          <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-3 pt-4 px-6">
+            {/* Global / Regional tabs */}
+            <div className="bg-cb-page flex gap-1 h-11 items-center p-1 rounded-[10px] shrink-0">
+              <div className="flex-1 h-full flex items-center justify-center rounded-[7px] bg-white shadow-card text-[13px] font-semibold text-cb-primary">
+                Global Select
+              </div>
+              <div
+                className="flex-1 h-full flex items-center justify-center rounded-[7px] text-[13px] font-medium text-cb-secondary cursor-not-allowed"
+                title="Coming soon"
+              >
+                Regional Select
+              </div>
+            </div>
+
+            {/* Colours in this rug */}
+            <div className="flex flex-col gap-0.5 shrink-0">
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-semibold text-cb-primary">Colours in this rug</p>
+                <p className="text-xs text-cb-secondary">{rows.length}</p>
+              </div>
+              <p className="text-[13px] text-cb-secondary">
+                Tap a colour to find it on the rug. Lock any you want to keep.
+              </p>
+            </div>
+
+            {/* Colour list */}
+            <div className="flex flex-col gap-0.5 shrink-0">
+              {rows.map((entry) => {
+                const sel = selectedHex === entry.hex;
+                const isLocked = locked.has(entry.hex);
+                const isHidden = hidden.has(entry.hex);
+                return (
+                  <div
+                    key={entry.hex}
+                    className={`group flex gap-3 h-12 items-center pl-2.5 pr-2 rounded-[10px] cursor-pointer ${
+                      sel ? "bg-cb-surface-selected" : "hover:bg-cb-page"
+                    }`}
+                    onClick={() => setSelectedHex(sel ? null : entry.hex)}
+                  >
+                    <span
+                      className="size-7 rounded-full border border-cb-border-default shrink-0"
+                      style={{ backgroundColor: swatchHex(entry.hex) }}
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold text-cb-primary truncate">
+                        {colorMap[entry.hex]?.name ?? nameFromHex(entry.hex)}
+                      </p>
+                      <p className="text-xs text-cb-secondary truncate">
+                        {colorMap[entry.hex] ? `${colorMap[entry.hex]!.code} · ` : ""}
+                        {entry.percentage}%
+                      </p>
+                    </div>
+                    <div className="flex gap-0.5 items-center shrink-0">
+                      <button
+                        className={`size-8 rounded-lg flex items-center justify-center hover:bg-cb-surface-muted ${
+                          isHidden ? "text-cb-secondary" : "text-cb-primary"
+                        }`}
+                        onClick={(e) => { e.stopPropagation(); toggle(hidden, entry.hex, setHidden); }}
+                        aria-label="Highlight on rug"
+                      >
+                        <I.Eye />
+                      </button>
+                      <button
+                        className={`size-8 rounded-lg flex items-center justify-center hover:bg-cb-surface-muted ${
+                          isLocked ? "bg-cb-surface-selected text-cb-primary" : "text-cb-secondary"
+                        }`}
+                        onClick={(e) => { e.stopPropagation(); toggle(locked, entry.hex, setLocked); }}
+                        aria-label={isLocked ? "Unlock colour" : "Lock colour"}
+                      >
+                        {isLocked ? <I.Lock /> : <I.LockOpen />}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Yarn picker (manual recolour) */}
+            {selectedHex && mode === "manual" && (
+              <div className="shrink-0 rounded-xl border border-cb-border-default bg-white p-3">
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-[13px] font-semibold">
+                    Pick a yarn for{" "}
+                    <span className="text-cb-secondary">{nameFromHex(selectedHex)}</span>
+                  </p>
+                  <button
+                    className="text-xs text-cb-secondary hover:text-cb-primary"
+                    onClick={() => setSelectedHex(null)}
+                  >
+                    Done
+                  </button>
+                </div>
+                <div className="grid grid-cols-6 gap-1.5 max-h-40 overflow-y-auto">
+                  {libraryYarns.map((y) => {
+                    const chosen = colorMap[selectedHex]?.id === y.id;
+                    return (
+                      <button
+                        key={y.id}
+                        title={`${y.name} · ${y.code}`}
+                        onClick={() => applyYarn(selectedHex, y)}
+                        className={`aspect-square rounded-md border ${
+                          chosen ? "border-cb-primary ring-2 ring-cb-primary" : "border-cb-border-default"
+                        }`}
+                        style={{ backgroundColor: y.hex }}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="h-px bg-cb-border-default shrink-0" />
+
+            {/* Rug settings */}
+            <SettingRow title="Texture" sub="Show the woven yarn">
+              <Switch on={textureOn} onToggle={() => setTextureOn((v) => !v)} />
+            </SettingRow>
+            <div className="h-px bg-cb-border-default shrink-0" />
+            <SettingRow title="Knot size" sub="Finer knots give sharper detail">
+              <div className="bg-white border border-cb-border-default flex h-9 items-center p-0.5 rounded-lg">
+                <IconBtn onClick={() => setKnotSize((v) => Math.max(0.3, +(v - 0.05).toFixed(2)))}><I.Minus /></IconBtn>
+                <span className="text-[13px] font-medium w-[76px] text-center">{knotSize.toFixed(2)}</span>
+                <IconBtn onClick={() => setKnotSize((v) => Math.min(1.5, +(v + 0.05).toFixed(2)))}><I.Plus /></IconBtn>
+              </div>
+            </SettingRow>
+            <div className="h-px bg-cb-border-default shrink-0" />
+            <SettingRow title="Reference" sub="Match colours to a photo">
+              <button
+                disabled
+                className="bg-white border border-cb-border-default h-9 px-3.5 rounded-lg text-[13px] font-semibold flex items-center gap-2 opacity-60"
+              >
+                <I.ImageUp /> Upload
+              </button>
+            </SettingRow>
+            <div className="h-px bg-cb-border-default shrink-0" />
+
+            {/* History (visual placeholder until schemes are persisted — PR5) */}
+            <div className="shrink-0 pb-4">
+              <p className="text-[13px] font-semibold mb-2.5">History</p>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { label: "Now", current: true, cols: rows.slice(0, 6).map((r) => swatchHex(r.hex)) },
+                  { label: "Original", current: false, cols: rows.slice(0, 6).map((r) => r.hex) },
+                ].map((s) => (
+                  <div key={s.label} className="flex flex-col gap-1">
+                    <div
+                      className={`h-9 flex rounded-lg overflow-hidden ${
+                        s.current ? "border-2 border-cb-primary" : "border border-cb-border-default"
+                      }`}
+                    >
+                      {s.cols.map((c, i) => (
+                        <span key={i} className="flex-1" style={{ backgroundColor: c }} />
+                      ))}
+                    </div>
+                    <span className={`text-xs ${s.current ? "font-semibold text-cb-primary" : "text-cb-secondary"}`}>
+                      {s.label}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Order bar */}
+          <div className="h-20 shrink-0 border-t border-cb-border-default flex items-center px-6">
+            <button className="flex-1 h-12 rounded-lg bg-cb-action text-white text-sm font-semibold hover:bg-cb-action-hover">
+              Request Colourway
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ── small presentational pieces ─────────────────────────────────────────── */
+
+function Step({ n, label, state }: { n: number; label: string; state: "done" | "current" | "upcoming" }) {
+  return (
+    <div className="flex items-center gap-2.5 shrink-0">
+      <div
+        className={`size-7 rounded-full flex items-center justify-center text-[13px] font-semibold ${
+          state === "upcoming" ? "border border-cb-border-default text-cb-secondary" : "bg-cb-action text-white"
+        }`}
+      >
+        {state === "done" ? <I.Check /> : n}
+      </div>
+      <span
+        className={`text-sm ${
+          state === "current" ? "font-semibold text-cb-primary" : state === "done" ? "font-medium text-cb-primary" : "text-cb-secondary"
+        }`}
+      >
+        {label}
+      </span>
+    </div>
+  );
+}
+
+function Line({ strong }: { strong?: boolean }) {
+  return <span className={`flex-1 h-px min-w-2 ${strong ? "bg-cb-primary" : "bg-cb-border-default"}`} />;
+}
+
+function ViewTab({ active, icon, label, disabled }: { active?: boolean; icon: React.ReactNode; label: string; disabled?: boolean }) {
+  return (
+    <button
+      disabled={disabled}
+      className={`flex gap-1.5 h-8 items-center px-3.5 rounded-2xl text-[13px] ${
+        active ? "bg-cb-action text-white font-semibold" : "text-cb-primary font-medium"
+      } ${disabled ? "opacity-45 cursor-not-allowed" : ""}`}
+      title={disabled ? "Coming soon" : undefined}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+}
+
+function ModeBtn({ active, icon, label, onClick }: { active?: boolean; icon: React.ReactNode; label: string; onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      className={`flex gap-1 items-center px-3 py-1.5 rounded text-[14px] font-medium ${
+        active ? "bg-cb-page text-cb-primary" : "text-cb-primary hover:bg-cb-page"
+      }`}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+}
+
+function IconBtn({ children, onClick, disabled }: { children: React.ReactNode; onClick?: () => void; disabled?: boolean }) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className={`size-8 rounded-lg flex items-center justify-center text-cb-primary hover:bg-cb-surface-muted ${
+        disabled ? "opacity-35 cursor-not-allowed hover:bg-transparent" : ""
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function TextBtn({ children, onClick, disabled }: { children: React.ReactNode; onClick?: () => void; disabled?: boolean }) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className={`h-9 px-3.5 rounded-lg flex items-center gap-2 text-[14px] font-semibold text-cb-primary hover:bg-cb-surface-muted ${
+        disabled ? "opacity-35 cursor-not-allowed hover:bg-transparent" : ""
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function SettingRow({ title, sub, children }: { title: string; sub: string; children: React.ReactNode }) {
+  return (
+    <div className="flex gap-3 items-center shrink-0 min-h-[46px]">
+      <div className="flex-1 min-w-0">
+        <p className="text-[13px] font-semibold text-cb-primary">{title}</p>
+        <p className="text-xs text-cb-secondary">{sub}</p>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function Switch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  return (
+    <button
+      onClick={onToggle}
+      role="switch"
+      aria-checked={on}
+      className={`w-10 h-6 rounded-full p-0.5 transition-colors ${on ? "bg-cb-action" : "bg-cb-border-default"}`}
+    >
+      <span className={`block size-5 rounded-full bg-white transition-transform ${on ? "translate-x-4" : ""}`} />
+    </button>
+  );
+}

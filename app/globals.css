@@ -37,6 +37,8 @@
 
   /* ── Accent ── */
   --cb-accent-dot: #8fa5b8;
+  --cb-clay: #9a5b43;
+  --cb-surface-selected: #e8e1de;
 
   /* ── Nav ── */
   --cb-nav-bg: #301b1f;
@@ -73,6 +75,8 @@
   --color-cb-action-muted: var(--cb-action-muted);
 
   --color-cb-accent-dot: var(--cb-accent-dot);
+  --color-cb-clay: var(--cb-clay);
+  --color-cb-surface-selected: var(--cb-surface-selected);
 
   --color-cb-nav-bg: var(--cb-nav-bg);
   --color-cb-nav-bar: var(--cb-nav-bar);
