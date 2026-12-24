@@ -61,6 +61,8 @@ export type DesignSummary = {
   width: number;
   height: number;
   collection: { id: string; name: string; slug: string; isPrivate?: boolean } | null;
+  /** Top palette entries by coverage (compact; used by catalogue "ways in"). */
+  paletteTop?: { hex: string; percentage: number }[];
 };
 
 // Full design including palette, used on the design viewer page
