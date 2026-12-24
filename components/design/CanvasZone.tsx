@@ -71,6 +71,10 @@ type Props = {
   onUploadCropped?: () => void;
   /** True while cropped catalog upload is in progress. */
   uploadCroppedBusy?: boolean;
+  /** "desktop" (default) renders the full toolbar + action buttons.
+   *  "mobile" renders a chromeless, full-bleed canvas with a compact floating
+   *  edit pill — used by the canvas-first MobileStudio. */
+  layout?: "desktop" | "mobile";
 };
 
 function clampPan(
@@ -134,6 +138,7 @@ export default function CanvasZone({
   onSaveCropped,
   onUploadCropped,
   uploadCroppedBusy,
+  layout = "desktop",
 }: Props) {
   const canvasAreaRef = useRef<HTMLDivElement>(null);
   const [zoneSize, setZoneSize] = useState({ w: 0, h: 0 });
@@ -484,7 +489,7 @@ export default function CanvasZone({
   }
 
   return (
-    <div className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden bg-[#e8e5dd]">
+    <div className={`flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden ${layout === "mobile" ? "bg-cb-page" : "bg-[#e8e5dd]"}`}>
       {/* Save Scale toast */}
       {saveScaleToast && (
         <div
@@ -609,8 +614,8 @@ export default function CanvasZone({
           </div>
         )}
 
-        {/* Floating action buttons — bottom-right of canvas area, above pointer overlay */}
-        {!isLoading && !colorwayLoading && !isCropping && (
+        {/* Floating action buttons — desktop only (mobile moves these into menus/sheets) */}
+        {layout === "desktop" && !isLoading && !colorwayLoading && !isCropping && (
           <div className="absolute bottom-4 right-4 z-30 flex flex-col gap-2 items-end pointer-events-none">
             {/* Save Scale — admin/owner only, visible when photo swatches are in use */}
             {tierInfo.tier === "admin" && hasPhotoColors && (
@@ -714,10 +719,26 @@ export default function CanvasZone({
             })()}
           </div>
         )}
+
+        {/* Mobile floating edit pill — undo/redo · zoom · crop/reset */}
+        {layout === "mobile" && !isLoading && !colorwayLoading && (
+          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center rounded-xl bg-white shadow-[0px_2px_12px_0px_#301a1f14] overflow-hidden">
+            <PillButton label="Undo" onClick={onUndo} disabled={!canUndo}><UndoIcon /></PillButton>
+            <PillButton label="Redo" onClick={onRedo} disabled={!canRedo}><RedoIcon /></PillButton>
+            <PillDivider />
+            <PillButton label="Zoom out" onClick={() => handleZoomSlider(Math.max(1, zoom - 0.25))} disabled={zoom <= 1}><ZoomOutIcon /></PillButton>
+            <PillButton label="Zoom in" onClick={() => handleZoomSlider(Math.min(4, zoom + 0.25))} disabled={zoom >= 4}><ZoomInIcon /></PillButton>
+            <PillDivider />
+            {onToggleCrop && (
+              <PillButton label="Crop" onClick={onToggleCrop} active={isCropping}><CropIcon className="w-5 h-5" /></PillButton>
+            )}
+            <PillButton label="Reset" onClick={onReset} disabled={!hasChanges}><ResetIcon /></PillButton>
+          </div>
+        )}
       </div>
 
-      {/* Bottom toolbar */}
-      <div className="h-10 shrink-0 flex items-center gap-1 px-2 bg-white border-t border-stone-200">
+      {/* Bottom toolbar — desktop only */}
+      <div className={`h-10 shrink-0 ${layout === "mobile" ? "hidden" : "flex"} items-center gap-1 px-2 bg-white border-t border-stone-200`}>
         {/* Left: Undo/Redo/Reset */}
         <div className="flex items-center gap-1 flex-1">
           <button
@@ -923,6 +944,67 @@ function CropIcon({ className }: { className?: string }) {
   return (
     <svg className={className ?? "w-3.5 h-3.5"} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M6 2v4M6 6H2m4 0h10a2 2 0 012 2v10m0 4v-4m0 0h4m-4 0H8a2 2 0 01-2-2V6" />
+    </svg>
+  );
+}
+
+// ─── Mobile edit pill helpers ────────────────────────────────────────────────
+
+function PillButton({
+  label,
+  onClick,
+  disabled,
+  active,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  active?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      title={label}
+      className={`flex items-center justify-center size-11 transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${
+        active ? "bg-cb-action text-white" : "text-cb-primary active:bg-cb-page"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function PillDivider() {
+  return <div className="w-px h-5 bg-cb-border-default shrink-0" />;
+}
+
+function ZoomOutIcon() {
+  return (
+    <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+      <circle cx="11" cy="11" r="7" />
+      <path strokeLinecap="round" d="M8 11h6M21 21l-4.3-4.3" />
+    </svg>
+  );
+}
+
+function ZoomInIcon() {
+  return (
+    <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+      <circle cx="11" cy="11" r="7" />
+      <path strokeLinecap="round" d="M11 8v6M8 11h6M21 21l-4.3-4.3" />
+    </svg>
+  );
+}
+
+function ResetIcon() {
+  return (
+    <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M3 3v5h5" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M3.05 13A9 9 0 106 5.3L3 8" />
     </svg>
   );
 }

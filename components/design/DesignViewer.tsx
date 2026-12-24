@@ -10,7 +10,7 @@ import CompactPalette from "./CompactPalette";
 import InlineYarnPicker from "./InlineYarnPicker";
 import AutoColorwayPanel from "./AutoColorwayPanel";
 import ColorPopover from "./ColorPopover";
-import YarnPicker from "./YarnPicker";
+import MobileStudio from "./MobileStudio";
 import SubmissionForm from "./SubmissionForm";
 import SaveModal from "./SaveModal";
 import type { DesignDetail, PaletteEntry, TierInfo, YarnOption } from "@/types";
@@ -983,7 +983,7 @@ export default function DesignViewer({
   const canSave = !isLimitedTier(tierInfo.tier);
 
   return (
-    <div className="relative flex flex-col md:flex-row h-full overflow-hidden">
+    <div className="relative h-full overflow-hidden">
       {/* Restored-colorway toast */}
       {showRestoredToast && (
         <div
@@ -1021,6 +1021,54 @@ export default function DesignViewer({
         </div>
       )}
 
+      {/* ── Mobile: canvas-first studio (Option 2 · Mobile version) ── */}
+      <MobileStudio
+        design={design}
+        yarns={yarns}
+        colorMap={recolor.current}
+        effectivePalette={effectivePalette}
+        selectedHex={selectedHex}
+        onSelectColor={handlePaletteColorPick}
+        onPickerClose={handlePickerClose}
+        onYarnPick={handleYarnPick}
+        lookupRegionYarn={lookupRegionYarn}
+        canvasRef={canvasRef}
+        onUndo={() => { if (!canvasRef.current?.undoRegionFill()) dispatch({ type: "UNDO" }); }}
+        onRedo={() => dispatch({ type: "REDO" })}
+        onReset={() => {
+          regionFillHistoryRef.current = [];
+          overrideOriginalCountRef.current = new Map();
+          overrideDisplayCountRef.current = new Map();
+          overrideYarnByRgbRef.current = new Map();
+          dispatch({ type: "RESET" });
+          canvasRef.current?.clearRegionFills();
+          setEffectivePalette(design.palette);
+        }}
+        canUndo={!!recolor.past.length}
+        canRedo={!!recolor.future.length}
+        hasChanges={hasChanges}
+        canSave={canSave}
+        tierInfo={tierInfo}
+        yarnLibraryName={yarnLibraryName}
+        initialLibrary={initialLibrary}
+        textureEnabled={textureEnabled}
+        onToggleTexture={() => setTextureEnabled((v) => !v)}
+        colorwayLoading={colorwayLoading}
+        onRenderComplete={() => setCanvasReady(true)}
+        onRegionFillDelta={handleRegionFillDelta}
+        onRegionUndoDelta={handleRegionUndoDelta}
+        onRegionClear={handleRegionClear}
+        isCropping={isCropping}
+        onToggleCrop={() => { setIsCropping((v) => !v); if (isCropping) setCropRect(null); }}
+        cropRect={cropRect}
+        onCropChange={setCropRect}
+        customerName={customerName}
+        viewProductUrl={viewProductUrl}
+        onRequestColorway={() => setShowSubmissionForm(true)}
+      />
+
+      {/* ── Desktop: three-column layout (unchanged) ── */}
+      <div className="hidden md:flex flex-row h-full overflow-hidden">
       {/* Zone B — canvas */}
       <CanvasZone
         design={design}
@@ -1130,26 +1178,8 @@ export default function DesignViewer({
         )}
       </div>
 
-      {/* Mobile: YarnPicker bottom sheet */}
-
-      {selectedHex && (() => {
-        const entry = effectivePalette.find((e) => e.hex === selectedHex)
-          ?? design.palette.find((e) => e.hex === selectedHex);
-        return entry ? (
-          <div className="md:hidden">
-            <YarnPicker
-              yarns={yarns}
-              targetEntry={entry}
-              currentYarn={recolor.current[selectedHex] ?? lookupRegionYarn(selectedHex) ?? null}
-              onPick={handleYarnPick}
-              onClose={handlePickerClose}
-              tierInfo={tierInfo}
-              yarnLibraryName={yarnLibraryName}
-              initialLibrary={initialLibrary}
-            />
-          </div>
-        ) : null;
-      })()}
+      {/* close desktop three-column layout */}
+      </div>
 
 
 

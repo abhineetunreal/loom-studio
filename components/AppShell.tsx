@@ -61,6 +61,10 @@ export default function AppShell({ designs, tierInfo, canUpload, user, tenant, p
   //                design list the left panel uses (no duplicate query)
   const isLandingPage = pathname === "/" || pathname === "";
   const isCataloguePage = pathname === "/designs";
+  // The recolour viewer (/designs/[id]) owns the whole screen on mobile via the
+  // canvas-first MobileStudio, which carries its own top bar — so AppShell's
+  // header is hidden below md there (desktop keeps it).
+  const isViewerPage = /^\/designs\/[^/]+$/.test(pathname);
 
   const showBanner = isLimitedTier(tierInfo.tier);
   const canSave = !isLimitedTier(tierInfo.tier);
@@ -128,7 +132,7 @@ export default function AppShell({ designs, tierInfo, canUpload, user, tenant, p
 
       {isEmbedded ? (
         /* Embedded: host page provides branding + sign-in; keep only the mobile catalogue toggle */
-        <div className="lg:hidden border-b border-stone-200 px-2 py-1.5 flex items-center shrink-0 bg-white z-10">
+        <div className={`lg:hidden border-b border-stone-200 px-2 py-1.5 items-center shrink-0 bg-white z-10 ${isViewerPage ? "hidden md:flex" : "flex"}`}>
           <button
             className="p-1.5 rounded-lg hover:bg-stone-100 text-stone-500 transition-colors"
             onClick={() => setMobileOpen(true)}
@@ -139,7 +143,7 @@ export default function AppShell({ designs, tierInfo, canUpload, user, tenant, p
           <span className="ml-2 text-xs text-stone-500">Designs</span>
         </div>
       ) : (
-      <header className="border-b border-stone-200 px-4 py-3 flex items-center gap-3 shrink-0 bg-white z-10">
+      <header className={`border-b border-stone-200 px-4 py-3 items-center gap-3 shrink-0 bg-white z-10 ${isViewerPage ? "hidden md:flex" : "flex"}`}>
         <button
           className="lg:hidden p-1.5 rounded-lg hover:bg-stone-100 text-stone-500 transition-colors"
           onClick={() => setMobileOpen(true)}

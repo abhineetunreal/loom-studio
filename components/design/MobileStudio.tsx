@@ -1,0 +1,432 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import CanvasZone from "./CanvasZone";
+import YarnPicker from "./YarnPicker";
+import BottomSheet from "./BottomSheet";
+import type { RecolorCanvasHandle, RegionFillDelta, RegionUndoDelta } from "./RecolorCanvas";
+import type { CropRect } from "./CropOverlay";
+import type { DesignDetail, PaletteEntry, TierInfo, YarnOption } from "@/types";
+
+// ─── MobileStudio ───────────────────────────────────────────────────────────
+// Canvas-first mobile layout (Figma "Option 2 · Mobile version"). The rug fills
+// the screen; chrome lives in thin bars and on-demand sheets. Rendered by
+// DesignViewer behind `md:hidden`; desktop keeps its own three-column layout.
+//
+// PR1 scope: the shell + Colours flow. Tapping a colour opens the existing
+// colour picker; the other rail tools, the top-menu tabs and Compare open
+// placeholder sheets (wired up in later PRs).
+
+type Props = {
+  design: DesignDetail;
+  yarns: YarnOption[];
+  colorMap: Record<string, YarnOption | null>;
+  effectivePalette: PaletteEntry[];
+  selectedHex: string | null;
+  onSelectColor: (hex: string) => void;
+  onPickerClose: () => void;
+  onYarnPick: (yarn: YarnOption) => void;
+  lookupRegionYarn: (hex: string) => YarnOption | null;
+  canvasRef: React.RefObject<RecolorCanvasHandle | null>;
+  onUndo: () => void;
+  onRedo: () => void;
+  onReset: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  hasChanges: boolean;
+  canSave: boolean;
+  tierInfo: TierInfo;
+  yarnLibraryName: string;
+  initialLibrary?: string;
+  textureEnabled: boolean;
+  onToggleTexture: () => void;
+  colorwayLoading?: boolean;
+  onRenderComplete?: () => void;
+  onRegionFillDelta?: (d: RegionFillDelta) => void;
+  onRegionUndoDelta?: (d: RegionUndoDelta) => void;
+  onRegionClear?: () => void;
+  isCropping?: boolean;
+  onToggleCrop?: () => void;
+  cropRect?: CropRect | null;
+  onCropChange?: (r: CropRect | null) => void;
+  customerName?: string;
+  viewProductUrl?: string;
+  onRequestColorway?: () => void;
+};
+
+type ToolId = "colors" | "texture" | "knots" | "history" | "askai";
+type MenuId = "auto" | "view" | "contact" | "save" | "open";
+
+export default function MobileStudio({
+  design,
+  yarns,
+  colorMap,
+  effectivePalette,
+  selectedHex,
+  onSelectColor,
+  onPickerClose,
+  onYarnPick,
+  lookupRegionYarn,
+  canvasRef,
+  onUndo,
+  onRedo,
+  onReset,
+  canUndo,
+  canRedo,
+  hasChanges,
+  canSave,
+  tierInfo,
+  yarnLibraryName,
+  initialLibrary,
+  textureEnabled,
+  onToggleTexture,
+  colorwayLoading,
+  onRenderComplete,
+  onRegionFillDelta,
+  onRegionUndoDelta,
+  onRegionClear,
+  isCropping,
+  onToggleCrop,
+  cropRect,
+  onCropChange,
+  customerName,
+  viewProductUrl,
+  onRequestColorway,
+}: Props) {
+  const [activeTool, setActiveTool] = useState<ToolId>("colors");
+  const [scope, setScope] = useState<"global" | "regional">("global");
+  // A single "coming soon" sheet stands in for not-yet-built panels (PR2+).
+  const [stub, setStub] = useState<{ title: string; note: string } | null>(null);
+
+  const firstName = (customerName ?? "").trim().split(/[\s@]+/)[0] || "";
+  const initial = (firstName || customerName || "?").charAt(0).toUpperCase();
+
+  function openStub(title: string, note: string) {
+    setStub({ title, note });
+  }
+
+  function handleToolTap(tool: ToolId) {
+    setActiveTool(tool);
+    if (tool === "colors") return; // Colours is the live tool — tap the rug.
+    if (tool === "texture") openStub("Texture", "Wool texture controls are coming to mobile soon.");
+    if (tool === "knots") openStub("Knots", "Knot-level detail view is coming to mobile soon.");
+    if (tool === "history") openStub("History", "Version history is coming to mobile soon.");
+    if (tool === "askai") openStub("Ask AI", "AI assistance works best on desktop — open the studio there to chat about colours and share a room photo.");
+  }
+
+  function handleProceedToBuy() {
+    if (viewProductUrl) {
+      window.open(viewProductUrl, "_blank", "noopener,noreferrer");
+    } else {
+      onRequestColorway?.();
+    }
+  }
+
+  const pickerEntry = selectedHex
+    ? (effectivePalette.find((e) => e.hex === selectedHex) ??
+       design.palette.find((e) => e.hex === selectedHex) ?? null)
+    : null;
+
+  return (
+    <div className="md:hidden flex flex-col h-full w-full bg-cb-page overflow-hidden">
+      {/* ── Top bar ─────────────────────────────────────────────── */}
+      <div className="shrink-0 bg-cb-surface">
+        {/* Breadcrumb + account */}
+        <div className="flex items-center justify-between px-4 pt-3">
+          <Link
+            href="/designs"
+            className="flex items-center gap-1.5 min-w-0 text-[13px]"
+          >
+            <ChevronLeftIcon />
+            <span className="text-cb-secondary">All designs</span>
+            <span className="text-cb-secondary">/</span>
+            <span className="font-semibold text-cb-primary truncate max-w-[40vw]">{design.name}</span>
+          </Link>
+          <button
+            className="flex items-center gap-2 shrink-0"
+            onClick={() => openStub("Account", "Account options are coming to mobile soon.")}
+            aria-label="Account"
+          >
+            <span className="flex items-center justify-center size-7 rounded-full bg-[#9a5b43] text-white text-[13px] font-semibold">
+              {initial}
+            </span>
+            {firstName && <span className="text-[14px] text-cb-primary">{firstName}</span>}
+            <ChevronDownIcon className="size-4 text-cb-secondary" />
+          </button>
+        </div>
+
+        {/* Top menu — horizontally scrollable */}
+        <div className="mt-1 overflow-x-auto no-scrollbar">
+          <div className="flex items-center gap-1 px-3 pb-1">
+            <MenuTab id="auto" label="Auto" icon={<WandIcon />} onTap={() => openStub("Auto", "Automatic colour variations are coming to mobile soon.")} />
+            <MenuTab id="view" label="View" icon={<EyeIcon />} onTap={() => openStub("View", "Top / 3D / In-my-room views are coming to mobile soon.")} />
+            <MenuTab id="contact" label="Contact Us" icon={<ChatIcon />} onTap={() => openStub("Contact Us", "Chat, call and email options are coming to mobile soon.")} />
+            <MenuTab id="save" label="Save" icon={<BookmarkIcon />} onTap={() => openStub("Save", "Saving to boards is coming to mobile soon.")} />
+            <MenuTab id="open" label="Open" icon={<FolderIcon />} onTap={() => openStub("Open", "Opening designs and boards is coming to mobile soon.")} />
+          </div>
+        </div>
+      </div>
+
+      {/* ── Global / Regional tabs ──────────────────────────────── */}
+      <div className="shrink-0 px-3 pt-2 pb-1">
+        <div className="flex items-center gap-1 h-11 p-1 rounded-[10px] bg-cb-page">
+          <button
+            onClick={() => setScope("global")}
+            className={`flex-1 h-full rounded-[7px] text-[13px] transition-colors ${
+              scope === "global"
+                ? "bg-cb-surface-raised font-semibold text-cb-primary shadow-[0px_1px_1px_#301a1f14]"
+                : "font-medium text-cb-secondary"
+            }`}
+          >
+            Global Select
+          </button>
+          <button
+            onClick={() => {
+              setScope("regional");
+              openStub("Regional Select", "Painting one region at a time is coming to mobile soon — Global Select changes a colour everywhere.");
+            }}
+            className={`flex-1 h-full rounded-[7px] text-[13px] transition-colors ${
+              scope === "regional"
+                ? "bg-cb-surface-raised font-semibold text-cb-primary shadow-[0px_1px_1px_#301a1f14]"
+                : "font-medium text-cb-secondary"
+            }`}
+          >
+            Regional Select
+          </button>
+        </div>
+      </div>
+
+      {/* ── Canvas region ───────────────────────────────────────── */}
+      <div className="relative flex-1 min-h-0">
+        {/* Hint */}
+        {!colorwayLoading && (
+          <p className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-20 w-[min(88%,328px)] text-center text-[13px] font-medium text-cb-secondary">
+            {hasChanges
+              ? "Tap a colour to change it everywhere on the rug"
+              : "Tap a colour on the rug to recolour it"}
+          </p>
+        )}
+
+        {/* Full-bleed rug canvas (reuses the shared engine + pan/zoom/tap) */}
+        <div className="absolute inset-0 flex flex-col">
+          <CanvasZone
+            layout="mobile"
+            design={design}
+            colorMap={colorMap}
+            selectedHex={selectedHex}
+            onColorPick={(hex) => onSelectColor(hex)}
+            canvasRef={canvasRef}
+            onUndo={onUndo}
+            onRedo={onRedo}
+            onReset={onReset}
+            canUndo={canUndo}
+            canRedo={canRedo}
+            hasChanges={hasChanges}
+            tierInfo={tierInfo}
+            canSave={canSave}
+            colorwayLoading={colorwayLoading}
+            onRenderComplete={onRenderComplete}
+            textureEnabled={textureEnabled}
+            onToggleTexture={onToggleTexture}
+            mode="global"
+            onToggleMode={() => {}}
+            selectedFillYarn={null}
+            onRegionFillDelta={onRegionFillDelta}
+            onRegionUndoDelta={onRegionUndoDelta}
+            onRegionClear={onRegionClear}
+            isCropping={isCropping}
+            onToggleCrop={onToggleCrop}
+            cropRect={cropRect}
+            onCropChange={onCropChange}
+          />
+        </div>
+
+        {/* Right tool rail (overlay) */}
+        <div className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-0.5 p-1 rounded-[14px] bg-cb-surface-raised shadow-[0px_2px_12px_0px_#301a1f14]">
+          <RailItem label="Colors" active={activeTool === "colors"} onTap={() => handleToolTap("colors")} icon={<PaletteIcon />} />
+          <RailItem label="Texture" active={activeTool === "texture"} onTap={() => handleToolTap("texture")} icon={<TextureIcon />} />
+          <RailItem label="Knots" active={activeTool === "knots"} onTap={() => handleToolTap("knots")} icon={<KnotsIcon />} />
+          <RailItem label="History" active={activeTool === "history"} onTap={() => handleToolTap("history")} icon={<HistoryIcon />} />
+          <div className="h-px w-8 my-0.5 bg-cb-border-default" />
+          <RailItem label="Ask AI" active={activeTool === "askai"} onTap={() => handleToolTap("askai")} icon={<SparkleIcon />} />
+        </div>
+      </div>
+
+      {/* ── Bottom action bar ───────────────────────────────────── */}
+      <div className="shrink-0 flex items-stretch gap-2.5 px-4 pt-3 pb-[max(1.75rem,env(safe-area-inset-bottom))] bg-cb-surface">
+        <button
+          onClick={() => openStub("Compare", "Side-by-side compare is coming to mobile soon.")}
+          className="flex items-center justify-center gap-2 h-12 px-5 rounded-lg border border-cb-border-strong bg-cb-surface-raised text-[14px] font-semibold text-cb-primary"
+        >
+          <CompareIcon />
+          Compare
+        </button>
+        <button
+          onClick={handleProceedToBuy}
+          className="flex-1 h-12 rounded-lg bg-cb-action text-[14px] font-semibold text-white active:bg-cb-action-hover transition-colors"
+        >
+          Proceed to Buy
+        </button>
+      </div>
+
+      {/* ── Colour picker (interim — redesigned sheet lands in PR2) ── */}
+      {selectedHex && pickerEntry && (
+        <YarnPicker
+          yarns={yarns}
+          targetEntry={pickerEntry}
+          currentYarn={colorMap[selectedHex] ?? lookupRegionYarn(selectedHex) ?? null}
+          onPick={onYarnPick}
+          onClose={onPickerClose}
+          tierInfo={tierInfo}
+          yarnLibraryName={yarnLibraryName}
+          initialLibrary={initialLibrary}
+        />
+      )}
+
+      {/* ── Placeholder sheet for not-yet-built panels ──────────── */}
+      <BottomSheet
+        open={!!stub}
+        onClose={() => setStub(null)}
+        snapPoints={["half"]}
+        initialSnap="half"
+        title={stub?.title}
+      >
+        <p className="py-6 text-[14px] leading-relaxed text-cb-secondary">{stub?.note}</p>
+      </BottomSheet>
+    </div>
+  );
+}
+
+// ─── Sub-components ──────────────────────────────────────────────────────────
+
+function MenuTab({ id, label, icon, onTap }: { id: MenuId; label: string; icon: React.ReactNode; onTap: () => void }) {
+  return (
+    <button
+      key={id}
+      onClick={onTap}
+      className="flex items-center gap-1.5 h-11 pl-3 pr-2.5 rounded-[10px] text-cb-primary shrink-0 active:bg-cb-page transition-colors"
+    >
+      <span className="size-[18px] text-cb-primary">{icon}</span>
+      <span className="text-[14px] font-medium whitespace-nowrap">{label}</span>
+      <ChevronDownIcon className="size-3.5 text-cb-secondary" />
+    </button>
+  );
+}
+
+function RailItem({ label, icon, active, onTap }: { label: string; icon: React.ReactNode; active: boolean; onTap: () => void }) {
+  return (
+    <button
+      onClick={onTap}
+      className={`flex flex-col items-center justify-center gap-1 w-14 h-[60px] rounded-[10px] transition-colors ${
+        active ? "bg-cb-action text-white" : "text-cb-primary active:bg-cb-page"
+      }`}
+    >
+      <span className="size-[22px]">{icon}</span>
+      <span className="text-[11px] font-medium leading-none">{label}</span>
+    </button>
+  );
+}
+
+// ─── Icons (Lucide-style inline SVG, matching the repo's icon convention) ─────
+
+function ChevronLeftIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-4 text-cb-secondary shrink-0">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M15 18l-6-6 6-6" />
+    </svg>
+  );
+}
+function ChevronDownIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className={className ?? "size-4"}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M6 9l6 6 6-6" />
+    </svg>
+  );
+}
+function WandIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-full">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M15 4V2m0 20v-2M8.5 8.5 7 7m10 10 1.5 1.5M4 15H2m5-8L5.5 5.5M20 9l-9 9-3-3 9-9 3 3z" />
+    </svg>
+  );
+}
+function EyeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-full">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+function ChatIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-full">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M21 11.5a8.38 8.38 0 0 1-8.5 8.5 8.5 8.5 0 0 1-3.8-.9L3 21l1.9-5.7a8.5 8.5 0 0 1-.9-3.8 8.38 8.38 0 0 1 8.5-8.5 8.38 8.38 0 0 1 8.5 8.5z" />
+    </svg>
+  );
+}
+function BookmarkIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-full">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+    </svg>
+  );
+}
+function FolderIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-full">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+    </svg>
+  );
+}
+function PaletteIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="size-full">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.52-.2-1-.54-1.36-.33-.36-.53-.84-.53-1.36 0-1.1.9-2 2-2h2.37A4.73 4.73 0 0 0 22 10.5C22 5.81 17.52 2 12 2z" />
+      <circle cx="7.5" cy="10.5" r="1.1" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="7.5" r="1.1" fill="currentColor" stroke="none" />
+      <circle cx="16.5" cy="10.5" r="1.1" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+function TextureIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="size-full">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M2 7c2.5-2 4.5-2 7 0s4.5 2 7 0 4.5-2 6-1M2 12c2.5-2 4.5-2 7 0s4.5 2 7 0 4.5-2 6-1M2 17c2.5-2 4.5-2 7 0s4.5 2 7 0 4.5-2 6-1" />
+    </svg>
+  );
+}
+function KnotsIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="size-full">
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path strokeLinecap="round" d="M9 3v18M15 3v18M3 9h18M3 15h18" />
+    </svg>
+  );
+}
+function HistoryIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="size-full">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M3 3v5h5" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M3.05 13A9 9 0 1 0 6 5.3L3 8" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M12 7v5l3 2" />
+    </svg>
+  );
+}
+function SparkleIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="size-full">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M12 3l1.9 4.6L18.5 9.5 13.9 11.4 12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M19 15l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z" />
+    </svg>
+  );
+}
+function CompareIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-4">
+      <rect x="3" y="4" width="7" height="16" rx="1" />
+      <rect x="14" y="4" width="7" height="16" rx="1" />
+    </svg>
+  );
+}
