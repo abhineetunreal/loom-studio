@@ -18,12 +18,16 @@ import { useMemo, useReducer, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import RecolorCanvas, { type RecolorCanvasHandle } from "@/components/design/RecolorCanvas";
 import type { PaletteEntry, YarnOption } from "@/types";
+import { hexToLab, deltaE } from "@/lib/color-match";
+import HighlightOverlay from "./HighlightOverlay";
+import ReferenceDialog, { type Reference } from "./ReferenceDialog";
 import * as I from "./icons";
 
 type ColorMap = Record<string, YarnOption | null>;
 type RState = { current: ColorMap; past: ColorMap[]; future: ColorMap[] };
 type RAction =
   | { type: "set"; hex: string; yarn: YarnOption | null }
+  | { type: "setMany"; entries: Record<string, YarnOption | null> }
   | { type: "undo" }
   | { type: "redo" }
   | { type: "reset" };
@@ -32,6 +36,10 @@ function recolorReducer(state: RState, action: RAction): RState {
   switch (action.type) {
     case "set": {
       const next = { ...state.current, [action.hex]: action.yarn };
+      return { current: next, past: [...state.past, state.current], future: [] };
+    }
+    case "setMany": {
+      const next = { ...state.current, ...action.entries };
       return { current: next, past: [...state.past, state.current], future: [] };
     }
     case "undo": {
@@ -114,7 +122,9 @@ export default function DesktopWorkspace({
   const [knotSize, setKnotSize] = useState(0.65);
   const [mode, setMode] = useState<"manual" | "auto" | "ask">("manual");
   const [locked, setLocked] = useState<Set<string>>(new Set());
-  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [highlightHex, setHighlightHex] = useState<string | null>(null);
+  const [reference, setReference] = useState<Reference | null>(null);
+  const [refDialog, setRefDialog] = useState(false);
   const [ready, setReady] = useState(false);
 
   // Palette rows: real colours, sorted by coverage (biggest area first).
@@ -138,12 +148,45 @@ export default function DesktopWorkspace({
     dispatch({ type: "set", hex, yarn });
   };
 
-  const toggle = (set: Set<string>, hex: string, upd: (s: Set<string>) => void) => {
-    const next = new Set(set);
+  const toggleLock = (hex: string) => {
+    const next = new Set(locked);
     if (next.has(hex)) next.delete(hex);
     else next.add(hex);
-    upd(next);
+    setLocked(next);
   };
+
+  const selectRow = (hex: string) => {
+    const next = selectedHex === hex ? null : hex;
+    setSelectedHex(next);
+    setHighlightHex(next);
+  };
+
+  // Reference photo → recolour. Pair rug colours and photo colours by
+  // lightness rank so the design's value structure survives, then snap each
+  // photo colour to the nearest yarn in the library. One undo step.
+  const applyReference = (ref: Reference) => {
+    setReference(ref);
+    setRefDialog(false);
+    const L = (hex: string) => hexToLab(hex).L;
+    const rug = rows.map((r) => r.hex).filter((h) => !locked.has(h)).sort((a, b) => L(a) - L(b));
+    const photo = [...ref.swatches].sort((a, b) => L(a.hex) - L(b.hex));
+    if (rug.length === 0 || photo.length === 0) return;
+    const entries: Record<string, YarnOption | null> = {};
+    rug.forEach((hex, i) => {
+      const target = photo[Math.round((i / Math.max(1, rug.length - 1)) * (photo.length - 1))];
+      const tLab = hexToLab(target.hex);
+      let best: YarnOption | null = null;
+      let bestD = Infinity;
+      for (const y of libraryYarns) {
+        const d = deltaE(tLab, hexToLab(y.hex));
+        if (d < bestD) { bestD = d; best = y; }
+      }
+      if (best) entries[hex] = best;
+    });
+    dispatch({ type: "setMany", entries });
+  };
+
+  const clearReference = () => setReference(null);
 
   const initial = (customerName || "You").trim().charAt(0).toUpperCase();
 
@@ -199,7 +242,7 @@ export default function DesktopWorkspace({
           {/* Canvas */}
           <div className="flex-1 min-h-0 flex items-center justify-center relative">
             <div
-              className="h-full max-h-full max-w-full"
+              className="relative h-full max-h-full max-w-full"
               style={{ aspectRatio: `${design.width} / ${design.height}` }}
             >
               <RecolorCanvas
@@ -216,6 +259,12 @@ export default function DesktopWorkspace({
                 tileMultiplier={knotSize}
                 mode="global"
                 onRenderComplete={() => setReady(true)}
+              />
+              <HighlightOverlay
+                imageUrl={imageUrl}
+                width={design.width}
+                height={design.height}
+                hex={ready ? highlightHex : null}
               />
               {!ready && (
                 <div className="absolute inset-0 flex items-center justify-center text-cb-secondary text-sm">
@@ -297,14 +346,14 @@ export default function DesktopWorkspace({
               {rows.map((entry) => {
                 const sel = selectedHex === entry.hex;
                 const isLocked = locked.has(entry.hex);
-                const isHidden = hidden.has(entry.hex);
+                const isShown = highlightHex === entry.hex;
                 return (
                   <div
                     key={entry.hex}
                     className={`group flex gap-3 h-12 items-center pl-2.5 pr-2 rounded-[10px] cursor-pointer ${
                       sel ? "bg-cb-surface-selected" : "hover:bg-cb-page"
                     }`}
-                    onClick={() => setSelectedHex(sel ? null : entry.hex)}
+                    onClick={() => selectRow(entry.hex)}
                   >
                     <span
                       className="size-7 rounded-full border border-cb-border-default shrink-0"
@@ -322,10 +371,12 @@ export default function DesktopWorkspace({
                     <div className="flex gap-0.5 items-center shrink-0">
                       <button
                         className={`size-8 rounded-lg flex items-center justify-center hover:bg-cb-surface-muted ${
-                          isHidden ? "text-cb-secondary" : "text-cb-primary"
+                          isShown ? "bg-cb-surface-selected text-cb-primary" : "text-cb-secondary"
                         }`}
-                        onClick={(e) => { e.stopPropagation(); toggle(hidden, entry.hex, setHidden); }}
-                        aria-label="Highlight on rug"
+                        onClick={(e) => { e.stopPropagation(); setHighlightHex(isShown ? null : entry.hex); }}
+                        aria-label={isShown ? "Stop highlighting" : "Show on rug"}
+                        aria-pressed={isShown}
+                        title={isShown ? "Stop highlighting" : "Show where this colour is"}
                       >
                         <I.Eye />
                       </button>
@@ -333,8 +384,10 @@ export default function DesktopWorkspace({
                         className={`size-8 rounded-lg flex items-center justify-center hover:bg-cb-surface-muted ${
                           isLocked ? "bg-cb-surface-selected text-cb-primary" : "text-cb-secondary"
                         }`}
-                        onClick={(e) => { e.stopPropagation(); toggle(locked, entry.hex, setLocked); }}
+                        onClick={(e) => { e.stopPropagation(); toggleLock(entry.hex); }}
                         aria-label={isLocked ? "Unlock colour" : "Lock colour"}
+                        aria-pressed={isLocked}
+                        title={isLocked ? "Unlock — allow changes" : "Lock — keep this colour"}
                       >
                         {isLocked ? <I.Lock /> : <I.LockOpen />}
                       </button>
@@ -354,12 +407,17 @@ export default function DesktopWorkspace({
                   </p>
                   <button
                     className="text-xs text-cb-secondary hover:text-cb-primary"
-                    onClick={() => setSelectedHex(null)}
+                    onClick={() => { setSelectedHex(null); setHighlightHex(null); }}
                   >
                     Done
                   </button>
                 </div>
-                <div className="grid grid-cols-6 gap-1.5 max-h-40 overflow-y-auto">
+                {locked.has(selectedHex) && (
+                  <p className="text-xs text-cb-secondary mb-2 flex items-center gap-1.5">
+                    <I.Lock width={12} height={12} /> This colour is locked. Unlock it in the list to change it.
+                  </p>
+                )}
+                <div className={`grid grid-cols-6 gap-1.5 max-h-40 overflow-y-auto ${locked.has(selectedHex) ? "opacity-40 pointer-events-none" : ""}`}>
                   {libraryYarns.map((y) => {
                     const chosen = colorMap[selectedHex]?.id === y.id;
                     return (
@@ -393,13 +451,26 @@ export default function DesktopWorkspace({
               </div>
             </SettingRow>
             <div className="h-px bg-cb-border-default shrink-0" />
-            <SettingRow title="Reference" sub="Match colours to a photo">
-              <button
-                disabled
-                className="bg-white border border-cb-border-default h-9 px-3.5 rounded-lg text-[13px] font-semibold flex items-center gap-2 opacity-60"
-              >
-                <I.ImageUp /> Upload
-              </button>
+            <SettingRow title="Reference" sub={reference ? "Colours applied from your photo" : "Match colours to a photo"}>
+              {reference ? (
+                <div className="flex items-center gap-2">
+                  <img src={reference.preview} alt="" className="size-9 rounded-lg object-cover border border-cb-border-default" />
+                  <div className="flex gap-0.5">
+                    {reference.swatches.slice(0, 5).map((s) => (
+                      <span key={s.hex} className="size-3.5 rounded-full border border-black/10" style={{ backgroundColor: s.hex }} />
+                    ))}
+                  </div>
+                  <button onClick={() => setRefDialog(true)} className="text-xs font-semibold text-cb-primary hover:underline">Change</button>
+                  <button onClick={clearReference} className="text-xs text-cb-secondary hover:text-cb-primary">Clear</button>
+                </div>
+              ) : (
+                <button
+                  onClick={() => setRefDialog(true)}
+                  className="bg-white border border-cb-border-default h-9 px-3.5 rounded-lg text-[13px] font-semibold flex items-center gap-2 hover:bg-cb-page"
+                >
+                  <I.ImageUp /> Upload
+                </button>
+              )}
             </SettingRow>
             <div className="h-px bg-cb-border-default shrink-0" />
 
@@ -429,6 +500,14 @@ export default function DesktopWorkspace({
               </div>
             </div>
           </div>
+
+          {refDialog && (
+            <ReferenceDialog
+              colourCount={rows.length}
+              onClose={() => setRefDialog(false)}
+              onApply={applyReference}
+            />
+          )}
 
           {/* Order bar */}
           <div className="h-20 shrink-0 border-t border-cb-border-default flex items-center px-6">
