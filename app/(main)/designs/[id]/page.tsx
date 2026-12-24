@@ -7,6 +7,7 @@ import { getDefaultTierInfo } from "@/lib/tier";
 import { getCurrentTenant } from "@/lib/tenant";
 import { getTenantYarns, getTenantColorLookup } from "@/lib/design-data";
 import DesignViewer from "@/components/design/DesignViewer";
+import DesktopWorkspace from "@/components/design/workspace/DesktopWorkspace";
 import type { ResolvedPreset } from "@/components/design/DesignViewer";
 import { resolveDesignImageUrl } from "@/lib/design-urls";
 import { getSession } from "@/lib/auth";
@@ -40,12 +41,12 @@ function loadRenderedLookup(): Map<string, string> {
 
 type Props = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ colorway?: string; preset?: string; library?: string }>;
+  searchParams: Promise<{ colorway?: string; preset?: string; library?: string; v?: string }>;
 };
 
 export default async function DesignPage({ params, searchParams }: Props) {
   const { id } = await params;
-  const { colorway: colorwayId, preset: presetRaw, library: libraryParam } = await searchParams;
+  const { colorway: colorwayId, preset: presetRaw, library: libraryParam, v: viewVersion } = await searchParams;
 
   // Resolve tenant first (cached after first call) so the yarn query can be scoped.
   const tenant = await getCurrentTenant();
@@ -268,6 +269,25 @@ export default async function DesignPage({ params, searchParams }: Props) {
     tenant?.websiteUrl && design.externalSku
       ? `${tenant.websiteUrl}/product-by-sku/${encodeURIComponent(design.externalSku)}`
       : undefined;
+
+  // New desktop recolour tool (opt-in via ?v=2) — isolated from DesignViewer
+  // so the mobile rebuild and this desktop rebuild never collide.
+  if (viewVersion === "2") {
+    return (
+      <DesktopWorkspace
+        key={`${design.id}-v2`}
+        designId={design.id}
+        design={{ name: design.name, width: design.width, height: design.height, palette }}
+        imageUrl={imageUrl}
+        yarns={yarns}
+        initialColorMap={resolvedPreset
+          ? { ...initialColorMap, ...resolvedPreset.colorMap }
+          : initialColorMap}
+        yarnLibraryName={tenant?.displayName ?? tenant?.name ?? ""}
+        customerName={(session?.user?.user_metadata?.full_name as string | undefined) ?? session?.user?.email ?? undefined}
+      />
+    );
+  }
 
   return (
     <div className="h-full overflow-hidden">
