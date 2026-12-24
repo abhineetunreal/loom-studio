@@ -74,7 +74,11 @@ export async function POST() {
     text:
       `\uD83C\uDFA8 <b>Full-access request</b> \u2014 ${escapeHtml(tenant.displayName ?? tenant.name)}\n` +
       `${escapeHtml(who)} (${escapeHtml(email)}) has asked for full access to the design studio.\n` +
-      (origin ? `Review &amp; approve: ${origin}/admin` : ``),
+      (origin ? `Review in admin: ${origin}/admin` : ``),
+    buttons: [[
+      { text: "\u2705 Approve", callback_data: `a:${tenantUser.id}` },
+      { text: "\u2715 Dismiss", callback_data: `d:${tenantUser.id}` },
+    ]],
   }).catch((err) => console.error("Failed to send Telegram access-request alert:", err));
 
   return NextResponse.json({ ok: true });
