@@ -983,7 +983,7 @@ export default function DesignViewer({
   const canSave = !isLimitedTier(tierInfo.tier);
 
   return (
-    <div className="relative flex h-full overflow-hidden">
+    <div className="relative flex flex-col md:flex-row h-full overflow-hidden">
       {/* Restored-colorway toast */}
       {showRestoredToast && (
         <div
@@ -1080,7 +1080,7 @@ export default function DesignViewer({
       />
 
       {/* Zone C — compact palette. Mobile: max-h-40 overflow-hidden; desktop: full height */}
-      <div className="shrink-0 w-[13%] min-w-[160px] flex flex-col border-l border-stone-200 bg-white overflow-hidden">
+      <div className="shrink-0 w-full max-h-40 border-t md:w-[13%] md:min-w-[160px] md:max-h-none md:border-t-0 md:border-l flex flex-col border-stone-200 bg-white overflow-hidden">
         <CompactPalette
           designName={design.name}
           palette={effectivePalette}
@@ -1100,7 +1100,7 @@ export default function DesignViewer({
       </div>
 
       {/* Zone D — inline yarn picker OR auto-colorway panel, desktop only. */}
-      <div className="flex flex-col shrink-0 w-[16%] min-w-[200px] border-l border-stone-200 bg-white overflow-hidden">
+      <div className="hidden md:flex flex-col shrink-0 w-[16%] min-w-[200px] border-l border-stone-200 bg-white overflow-hidden">
         {showAutoColorways ? (
           <AutoColorwayPanel
             palette={effectivePalette}
