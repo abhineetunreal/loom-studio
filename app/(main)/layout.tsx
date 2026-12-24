@@ -96,6 +96,7 @@ export default async function MainLayout({
           uploadedById: true,
           width: true,
           height: true,
+          palette: true,
           collection: { select: { id: true, name: true, slug: true, isPrivate: true } },
         },
         orderBy: { createdAt: "desc" },
@@ -103,7 +104,19 @@ export default async function MainLayout({
     : [];
 
   // Resolve signed URLs for user-uploaded designs (system designs use public URLs)
-  const resolvedDesigns = await resolveDesignImageUrls(designs);
+  // and reduce the full palette to its top entries for the catalogue "ways in"
+  // (Inspire me / Match my room / Ask Ai). Keeps the page payload small.
+  const resolvedDesigns = (await resolveDesignImageUrls(designs)).map((d) => {
+    const { palette, ...rest } = d as typeof d & { palette: unknown };
+    const entries = Array.isArray(palette)
+      ? (palette as { hex?: unknown; percentage?: unknown }[])
+          .filter((e) => typeof e.hex === "string" && typeof e.percentage === "number")
+          .map((e) => ({ hex: (e.hex as string).toLowerCase(), percentage: e.percentage as number }))
+          .sort((a, b) => b.percentage - a.percentage)
+          .slice(0, 8)
+      : [];
+    return { ...rest, paletteTop: entries };
+  });
 
   const userInfo = user
     ? {
