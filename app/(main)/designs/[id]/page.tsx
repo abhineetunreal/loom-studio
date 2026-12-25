@@ -280,9 +280,12 @@ export default async function DesignPage({ params, searchParams }: Props) {
         design={{ name: design.name, width: design.width, height: design.height, palette }}
         imageUrl={imageUrl}
         yarns={yarns}
-        initialColorMap={resolvedPreset
-          ? { ...initialColorMap, ...resolvedPreset.colorMap }
-          : initialColorMap}
+        initialColorMap={{
+          ...initialColorMap,
+          ...(resolvedPreset ? resolvedPreset.colorMap : {}),
+          ...(savedColorMap ?? {}),
+        }}
+        savedRegionFills={savedOperations?.regionFills ?? []}
         yarnLibraryName={tenant?.displayName ?? tenant?.name ?? ""}
         customerName={(session?.user?.user_metadata?.full_name as string | undefined) ?? session?.user?.email ?? undefined}
       />
