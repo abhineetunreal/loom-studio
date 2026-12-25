@@ -29,6 +29,8 @@ import AskAiPanel from "./AskAiPanel";
 import SubmissionForm from "@/components/design/SubmissionForm";
 import SaveToBoard, { type SavePayload } from "./SaveToBoard";
 import CompareView from "./CompareView";
+import PaletteModal from "./PaletteModal";
+import { ThreeDView, RoomView } from "./RugViews";
 import { renderPreview } from "./useDesignPixels";
 import { useDesignPixels } from "./useDesignPixels";
 import * as I from "./icons";
@@ -141,6 +143,9 @@ export default function DesktopWorkspace({
   const [savedToast, setSavedToast] = useState<string | null>(null);
   const [compareOpen, setCompareOpen] = useState(false);
   const [compareChosen, setCompareChosen] = useState<Set<string>>(new Set());
+  const [view, setView] = useState<"top" | "3d" | "room">("top");
+  const [snapshot, setSnapshot] = useState<string | null>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
 
   // History: schemes applied in this session, kept per design in localStorage.
   type Scheme = { id: string; label: string; yarnIds: Record<string, string>; source: string };
@@ -362,6 +367,26 @@ export default function DesktopWorkspace({
     setTimeout(() => setSavedToast(null), 2500);
   };
 
+  // Snapshot of the live canvas for the 3D / room views; refreshed on changes.
+  useEffect(() => {
+    if (view === "top" || !ready) return;
+    const t = setTimeout(() => setSnapshot(canvasRef.current?.getSnapshot(1400, "jpeg", 0.9) ?? null), 150);
+    return () => clearTimeout(t);
+  }, [view, ready, colorMap, textureOn, knotSize, fills.length]);
+
+  // Suggested colours for the selected row: nearest library yarns.
+  const suggested = useMemo(() => {
+    if (!selectedHex) return [];
+    const cur = colorMap[selectedHex];
+    const t = hexToLab(cur?.hex ?? selectedHex);
+    return libraryYarns
+      .filter((y) => y.id !== cur?.id)
+      .map((y) => ({ y, d: deltaE(t, hexToLab(y.hex)) }))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, 14)
+      .map((x) => x.y);
+  }, [selectedHex, colorMap, libraryYarns]);
+
   const toggleCompare = (id: string) => {
     setCompareChosen((prev) => {
       const n = new Set(prev);
@@ -411,9 +436,9 @@ export default function DesktopWorkspace({
 
             {/* View switcher */}
             <div className="bg-cb-surface flex gap-0.5 items-center p-1 rounded-[20px] shrink-0">
-              <ViewTab active icon={<I.LayoutGrid />} label="Top view" />
-              <ViewTab icon={<I.Box />} label="3D view" disabled />
-              <ViewTab icon={<I.Sofa />} label="In my room" disabled />
+              <ViewTab active={view === "top"} icon={<I.LayoutGrid />} label="Top view" onClick={() => setView("top")} />
+              <ViewTab active={view === "3d"} icon={<I.Box />} label="3D view" onClick={() => setView("3d")} disabled={!ready} />
+              <ViewTab active={view === "room"} icon={<I.Sofa />} label="In my room" onClick={() => setView("room")} disabled={!ready} />
             </div>
 
             <div className="flex-1 flex justify-end min-w-0">
@@ -429,7 +454,11 @@ export default function DesktopWorkspace({
 
           {/* Hint */}
           <p className="text-center text-[13px] text-cb-secondary shrink-0">
-            {mode === "auto"
+            {view === "3d"
+              ? "A perspective view of your rug as it is right now — drag to turn it"
+              : view === "room"
+              ? "Your rug placed on a photo of your room — drag it into place"
+              : mode === "auto"
               ? "Generate colour combinations for your carpet"
               : mode === "ask"
               ? "Describe a mood, a room or a photo — Ask Ai proposes a scheme you can apply"
@@ -469,6 +498,8 @@ export default function DesktopWorkspace({
                 height={design.height}
                 hex={ready ? highlightHex : null}
               />
+              {view === "3d" && <ThreeDView snapshot={snapshot} aspect={design.width / design.height} />}
+              {view === "room" && <RoomView snapshot={snapshot} aspect={design.width / design.height} />}
               {!ready && (
                 <div className="absolute inset-0 flex items-center justify-center text-cb-secondary text-sm">
                   Loading…
@@ -716,45 +747,40 @@ export default function DesktopWorkspace({
               })}
             </div>
 
-            {/* Yarn picker (manual recolour) */}
+            {/* Selected colour: suggested yarns + browse all (Figma 45:2445 / 45:2987) */}
             {selectedHex && mode === "manual" && (
-              <div className="shrink-0 rounded-xl border border-cb-border-default bg-white p-3">
+              <div className="shrink-0 rounded-xl bg-cb-surface-selected p-3 -mt-1">
                 <div className="flex items-center justify-between mb-2">
-                  <p className="text-[13px] font-semibold">
-                    Pick a yarn for{" "}
-                    <span className="text-cb-secondary">{rowName(selectedHex)}</span>
-                  </p>
-                  <button
-                    className="text-xs text-cb-secondary hover:text-cb-primary"
-                    onClick={() => { setSelectedHex(null); setHighlightHex(null); }}
-                  >
-                    Done
-                  </button>
+                  <p className="text-xs font-medium text-cb-secondary">Suggested Colours for <span className="text-cb-primary font-semibold">{rowName(selectedHex)}</span></p>
+                  <button className="text-xs text-cb-secondary hover:text-cb-primary" onClick={() => { setSelectedHex(null); setHighlightHex(null); }}>Done</button>
                 </div>
                 {locked.has(selectedHex) && (
                   <p className="text-xs text-cb-secondary mb-2 flex items-center gap-1.5">
                     <I.Lock width={12} height={12} /> This colour is locked. Unlock it in the list to change it.
                   </p>
                 )}
-                <div className={`grid grid-cols-6 gap-1.5 max-h-40 overflow-y-auto ${locked.has(selectedHex) ? "opacity-40 pointer-events-none" : ""}`}>
-                  {libraryYarns.map((y) => {
+                <div className={`grid grid-cols-7 gap-x-1 gap-y-2 ${locked.has(selectedHex) ? "opacity-40 pointer-events-none" : ""}`}>
+                  {suggested.map((y) => {
                     const chosen = colorMap[selectedHex]?.id === y.id;
                     return (
-                      <button
-                        key={y.id}
-                        title={`${y.name} · ${y.code}`}
-                        onClick={() => applyYarn(selectedHex, y)}
-                        className={`aspect-square rounded-md border ${
-                          chosen ? "border-cb-primary ring-2 ring-cb-primary" : "border-cb-border-default"
-                        }`}
-                        style={{ backgroundColor: y.hex }}
-                      />
+                      <button key={y.id} title={`${y.name} · ${y.code}`} onClick={() => applyYarn(selectedHex, y)} className="flex flex-col items-center gap-1 min-w-0">
+                        <span className={`relative size-9 rounded-full border ${chosen ? "border-2 border-cb-primary" : "border-black/10"}`} style={{ backgroundColor: y.hex }}>
+                          {chosen && <span className="absolute inset-0 flex items-center justify-center text-white drop-shadow"><I.Check width={14} height={14} /></span>}
+                        </span>
+                        <span className="text-[10px] text-cb-secondary truncate w-full text-center">{y.name}</span>
+                      </button>
                     );
                   })}
                 </div>
+                <button
+                  onClick={() => setPaletteOpen(true)}
+                  disabled={locked.has(selectedHex)}
+                  className="mt-3 w-full h-9 rounded-lg bg-white border border-cb-border-default text-[13px] font-semibold text-cb-primary flex items-center justify-center gap-2 hover:bg-cb-page disabled:opacity-40"
+                >
+                  <I.LayoutGrid /> Browse all colours
+                </button>
               </div>
             )}
-
             </>)}
 
             <div className="h-px bg-cb-border-default shrink-0" />
@@ -827,6 +853,18 @@ export default function DesktopWorkspace({
               </div>
             </div>
           </div>
+          )}
+
+          {paletteOpen && selectedHex && (
+            <PaletteModal
+              targetName={rowName(selectedHex)}
+              targetHex={colorMap[selectedHex]?.hex ?? selectedHex}
+              currentYarnId={colorMap[selectedHex]?.id ?? null}
+              yarns={yarns}
+              defaultLibrary={libraryYarns[0]?.library ?? "Default"}
+              onPick={(y) => applyYarn(selectedHex, y)}
+              onClose={() => setPaletteOpen(false)}
+            />
           )}
 
           {compareOpen && (
@@ -905,14 +943,15 @@ function Line({ strong }: { strong?: boolean }) {
   return <span className={`flex-1 h-px min-w-2 ${strong ? "bg-cb-primary" : "bg-cb-border-default"}`} />;
 }
 
-function ViewTab({ active, icon, label, disabled }: { active?: boolean; icon: React.ReactNode; label: string; disabled?: boolean }) {
+function ViewTab({ active, icon, label, disabled, onClick }: { active?: boolean; icon: React.ReactNode; label: string; disabled?: boolean; onClick?: () => void }) {
   return (
     <button
       disabled={disabled}
+      onClick={onClick}
       className={`flex gap-1.5 h-8 items-center px-3.5 rounded-2xl text-[13px] ${
         active ? "bg-cb-action text-white font-semibold" : "text-cb-primary font-medium"
       } ${disabled ? "opacity-45 cursor-not-allowed" : ""}`}
-      title={disabled ? "Coming soon" : undefined}
+      title={disabled ? "Loading…" : undefined}
     >
       {icon}
       {label}
