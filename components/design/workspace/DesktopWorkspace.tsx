@@ -147,6 +147,31 @@ export default function DesktopWorkspace({
 
   const swatchHex = (hex: string) => colorMap[hex]?.hex ?? hex;
 
+  // Human names for the rug's colours: hue family + lightness qualifier,
+  // numbered only if two colours would still share a name.
+  const rowNames = useMemo(() => {
+    const names = new Map<string, string>();
+    const counts = new Map<string, number>();
+    const base = rows.map((r) => {
+      const n = nameFromHex(r.hex);
+      const L = hexToLab(r.hex).L;
+      const q = L > 78 ? "Pale " : L < 38 ? "Deep " : "";
+      const full = `${q}${n}`;
+      counts.set(full, (counts.get(full) ?? 0) + 1);
+      return { hex: r.hex, full };
+    });
+    const seen = new Map<string, number>();
+    for (const b of base) {
+      if ((counts.get(b.full) ?? 0) > 1) {
+        const i = (seen.get(b.full) ?? 0) + 1;
+        seen.set(b.full, i);
+        names.set(b.hex, `${b.full} ${i}`);
+      } else names.set(b.hex, b.full);
+    }
+    return names;
+  }, [rows]);
+  const rowName = (hex: string) => rowNames.get(hex) ?? nameFromHex(hex);
+
   const libraryYarns = useMemo(() => {
     const inLib = yarns.filter((y) => y.library === yarnLibraryName);
     return inLib.length > 0 ? inLib : yarns;
@@ -209,7 +234,7 @@ export default function DesktopWorkspace({
     if (locked.has(d.originalHex)) {
       // Locked colour: revert immediately and explain.
       canvasRef.current?.undoRegionFill();
-      setRegionNote(`${nameFromHex(d.originalHex)} is locked — unlock it to fill that area.`);
+      setRegionNote(`${rowName(d.originalHex)} is locked — unlock it to fill that area.`);
       return;
     }
     setRegionNote(null);
@@ -435,7 +460,7 @@ export default function DesktopWorkspace({
                             <span className="size-5 rounded-full border border-white" style={{ backgroundColor: f.yarn.hex }} />
                           </span>
                           <p className="flex-1 min-w-0 text-[13px] truncate">
-                            <span className="text-cb-secondary">{nameFromHex(f.originalHex)} →</span> <span className="font-semibold">{f.yarn.name}</span>
+                            <span className="text-cb-secondary">{rowName(f.originalHex)} →</span> <span className="font-semibold">{f.yarn.name}</span>
                           </p>
                           <span className="text-xs text-cb-secondary">{Math.max(0.1, (f.pixelCount / pxTotal) * 100).toFixed(1)}%</span>
                         </div>
@@ -485,11 +510,11 @@ export default function DesktopWorkspace({
                     />
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-semibold text-cb-primary truncate">
-                        {colorMap[entry.hex]?.name ?? nameFromHex(entry.hex)}
+                        {colorMap[entry.hex]?.name ?? rowName(entry.hex)}
                       </p>
                       <p className="text-xs text-cb-secondary truncate">
                         {colorMap[entry.hex] ? `${colorMap[entry.hex]!.code} · ` : ""}
-                        {entry.percentage}%
+                        {entry.percentage.toFixed(1)}%
                       </p>
                     </div>
                     <div className="flex gap-0.5 items-center shrink-0">
@@ -527,7 +552,7 @@ export default function DesktopWorkspace({
                 <div className="flex items-center justify-between mb-2">
                   <p className="text-[13px] font-semibold">
                     Pick a yarn for{" "}
-                    <span className="text-cb-secondary">{nameFromHex(selectedHex)}</span>
+                    <span className="text-cb-secondary">{rowName(selectedHex)}</span>
                   </p>
                   <button
                     className="text-xs text-cb-secondary hover:text-cb-primary"
