@@ -8,6 +8,7 @@ import { getCurrentTenant } from "@/lib/tenant";
 import { getTenantYarns, getTenantColorLookup } from "@/lib/design-data";
 import DesignViewer from "@/components/design/DesignViewer";
 import DesktopWorkspace from "@/components/design/workspace/DesktopWorkspace";
+import ViewerSwitch from "@/components/design/ViewerSwitch";
 import type { ResolvedPreset } from "@/components/design/DesignViewer";
 import { resolveDesignImageUrl } from "@/lib/design-urls";
 import { getSession } from "@/lib/auth";
@@ -270,29 +271,25 @@ export default async function DesignPage({ params, searchParams }: Props) {
       ? `${tenant.websiteUrl}/product-by-sku/${encodeURIComponent(design.externalSku)}`
       : undefined;
 
-  // New desktop recolour tool (opt-in via ?v=2) — isolated from DesignViewer
-  // so the mobile rebuild and this desktop rebuild never collide.
-  if (viewVersion === "2") {
-    return (
-      <DesktopWorkspace
-        key={`${design.id}-v2`}
-        designId={design.id}
-        design={{ name: design.name, width: design.width, height: design.height, palette }}
-        imageUrl={imageUrl}
-        yarns={yarns}
-        initialColorMap={{
-          ...initialColorMap,
-          ...(resolvedPreset ? resolvedPreset.colorMap : {}),
-          ...(savedColorMap ?? {}),
-        }}
-        savedRegionFills={savedOperations?.regionFills ?? []}
-        yarnLibraryName={tenant?.displayName ?? tenant?.name ?? ""}
-        customerName={(session?.user?.user_metadata?.full_name as string | undefined) ?? session?.user?.email ?? undefined}
-      />
-    );
-  }
+  const desktopTool = (
+    <DesktopWorkspace
+      key={`${design.id}-v2`}
+      designId={design.id}
+      design={{ name: design.name, width: design.width, height: design.height, palette }}
+      imageUrl={imageUrl}
+      yarns={yarns}
+      initialColorMap={{
+        ...initialColorMap,
+        ...(resolvedPreset ? resolvedPreset.colorMap : {}),
+        ...(savedColorMap ?? {}),
+      }}
+      savedRegionFills={savedOperations?.regionFills ?? []}
+      yarnLibraryName={tenant?.displayName ?? tenant?.name ?? ""}
+      customerName={(session?.user?.user_metadata?.full_name as string | undefined) ?? session?.user?.email ?? undefined}
+    />
+  );
 
-  return (
+  const classicViewer = (
     <div className="h-full overflow-hidden">
       <DesignViewer
         key={`${design.id}-${colorwayId ?? (presetRaw ? "preset" : "original")}`}
@@ -313,5 +310,15 @@ export default async function DesignPage({ params, searchParams }: Props) {
         customerName={(session?.user?.user_metadata?.full_name as string | undefined) ?? session?.user?.email ?? undefined}
       />
     </div>
+  );
+
+  // Desktop visitors get the new tool; phones keep the classic viewer until
+  // the mobile rebuild lands. ?v=1 / ?v=2 force either.
+  return (
+    <ViewerSwitch
+      forced={viewVersion === "1" || viewVersion === "2" ? viewVersion : undefined}
+      desktop={desktopTool}
+      mobile={classicViewer}
+    />
   );
 }
