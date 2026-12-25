@@ -11,6 +11,7 @@ import { getCurrentTenant } from "@/lib/tenant";
 import { getTenantYarns } from "@/lib/design-data";
 import { anthropic } from "@/lib/ai/client";
 import type Anthropic from "@anthropic-ai/sdk";
+import { hexToLab, deltaE } from "@/lib/color-match";
 
 export const maxDuration = 45;
 
@@ -71,8 +72,8 @@ export async function POST(request: NextRequest) {
 Be warm, brief and concrete, like a good textile designer: name real colours, say where they go (field, border, flowers, outlines). When the shopper describes a mood, a room, a change, or sends a photo, propose ONE complete scheme: an assignment of a library yarn code to EVERY unlocked rug colour. Preserve the design's light/dark structure unless asked otherwise (keep large light areas light, small dark accents dark). If a photo is given, draw its colours from the photo. For a follow-up like "softer border" or "keep the blues", adjust the previous scheme rather than starting over. For "try another", give a clearly different scheme.
 
 Reply ONLY with JSON:
-{"reply":"one or two short sentences to the shopper","scheme":{"name":"two-word name","description":"one sentence: what goes where","assignments":[{"hex":"#design hex","code":"YARN CODE"}]}}
-If the shopper is just chatting and no scheme is appropriate, omit "scheme".
+{"reply":"one or two short sentences to the shopper","scheme":{"name":"two-word name","description":"one sentence: what goes where","assignments":[{"hex":"#design hex","code":"YARN CODE copied exactly from the library","want":"#rrggbb the colour you intend for this slot"}]}}
+Give an assignment for EVERY unlocked rug colour. Copy codes exactly as written in the library; "want" is a safety net so a slot still gets the right colour if a code is mistyped. If the shopper is just chatting and no scheme is appropriate, omit "scheme".
 
 RUG COLOURS
 ${rugLines}
@@ -99,7 +100,7 @@ ${yarnLines}`;
 
   let text = "";
   try {
-    const res = await anthropic.messages.create({ model: MODEL, max_tokens: 900, system, messages });
+    const res = await anthropic.messages.create({ model: MODEL, max_tokens: 1600, system, messages });
     text = res.content.map((c) => (c.type === "text" ? c.text : "")).join("");
   } catch (err) {
     console.error("[colourway-chat] model error", err);
@@ -117,10 +118,30 @@ ${yarnLines}`;
     reply = String(json.reply ?? "").slice(0, 400);
     if (json.scheme && Array.isArray(json.scheme.assignments)) {
       const valid = rows.map((r) => r.hex.toLowerCase());
-      const assignments = (json.scheme.assignments as { hex?: string; code?: string }[])
-        .filter((a) => typeof a.hex === "string" && typeof a.code === "string")
-        .map((a) => ({ hex: a.hex!.toLowerCase(), yarn: byCode.get(a.code!) }))
-        .filter((a) => a.yarn && valid.includes(a.hex) && !locked.has(a.hex))
+      const norm = (c: string) => c.replace(/\s+/g, "").toLowerCase();
+      const byNorm = new Map(yarns.map((y) => [norm(y.code), y]));
+      const byName = new Map(yarns.map((y) => [norm(y.name), y]));
+      const labs = yarns.map((y) => ({ y, lab: hexToLab(y.hex) }));
+      const nearest = (hex: string) => {
+        if (!/^#[0-9a-f]{6}$/i.test(hex)) return undefined;
+        const t = hexToLab(hex);
+        let best: typeof labs[number] | undefined;
+        let bd = Infinity;
+        for (const c of labs) { const d = deltaE(t, c.lab); if (d < bd) { bd = d; best = c; } }
+        return best?.y;
+      };
+      const seen = new Set<string>();
+      const assignments = (json.scheme.assignments as { hex?: string; code?: string; want?: string }[])
+        .filter((a) => typeof a.hex === "string")
+        .map((a) => {
+          const hex = a.hex!.toLowerCase();
+          const code = typeof a.code === "string" ? a.code : "";
+          const yarn =
+            byCode.get(code) ?? byNorm.get(norm(code)) ?? byName.get(norm(code)) ??
+            (typeof a.want === "string" ? nearest(a.want) : undefined);
+          return { hex, yarn };
+        })
+        .filter((a) => a.yarn && valid.includes(a.hex) && !locked.has(a.hex) && !seen.has(a.hex) && seen.add(a.hex))
         .map((a) => ({ hex: a.hex, code: a.yarn!.code, name: a.yarn!.name, yarnHex: a.yarn!.hex }));
       if (assignments.length) {
         scheme = {
