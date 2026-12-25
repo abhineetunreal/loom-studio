@@ -24,6 +24,9 @@ import type { PaletteEntry, YarnOption } from "@/types";
 import { hexToLab, deltaE } from "@/lib/color-match";
 import HighlightOverlay from "./HighlightOverlay";
 import ReferenceDialog, { type Reference } from "./ReferenceDialog";
+import AutoPanel from "./AutoPanel";
+import AskAiPanel from "./AskAiPanel";
+import { useDesignPixels } from "./useDesignPixels";
 import * as I from "./icons";
 
 type ColorMap = Record<string, YarnOption | null>;
@@ -254,6 +257,14 @@ export default function DesktopWorkspace({
   const handleReset = () => { dispatch({ type: "reset" }); clearFills(); };
 
   const pxTotal = design.width * design.height;
+  const smallPixels = useDesignPixels(imageUrl, design.width, design.height);
+
+  // Auto / Ask Ai hand back a full colour map; one undo step.
+  const applyScheme = (map: Record<string, YarnOption>) => {
+    const entries: Record<string, YarnOption | null> = {};
+    for (const [hex, y] of Object.entries(map)) if (!locked.has(hex)) entries[hex] = y;
+    dispatch({ type: "setMany", entries });
+  };
 
   const initial = (customerName || "You").trim().charAt(0).toUpperCase();
 
@@ -303,7 +314,11 @@ export default function DesktopWorkspace({
 
           {/* Hint */}
           <p className="text-center text-[13px] text-cb-secondary shrink-0">
-            {panelTab === "regional"
+            {mode === "auto"
+              ? "Generate colour combinations for your carpet"
+              : mode === "ask"
+              ? "Describe a mood, a room or a photo — Ask Ai proposes a scheme you can apply"
+              : panelTab === "regional"
               ? fillYarn
                 ? <>Click any area of the rug to fill just that area with <span className="font-semibold text-cb-primary">{fillYarn.name}</span></>
                 : "Pick a yarn on the right, then click an area of the rug"
@@ -389,7 +404,30 @@ export default function DesktopWorkspace({
           </div>
 
           {/* Panel content */}
+          {mode === "ask" ? (
+            <AskAiPanel
+              designName={design.name}
+              rows={rows.map((r) => ({ hex: r.hex, name: rowName(r.hex), percentage: r.percentage }))}
+              colorMap={colorMap}
+              yarns={yarns}
+              locked={locked}
+              pixels={smallPixels}
+              onApply={applyScheme}
+            />
+          ) : (
           <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-3 pt-4 px-6">
+            {mode === "auto" && (
+              <AutoPanel
+                rows={rows}
+                colorMap={colorMap}
+                yarns={yarns}
+                defaultLibrary={libraryYarns[0]?.library ?? "Default"}
+                locked={locked}
+                pixels={smallPixels}
+                onApply={applyScheme}
+              />
+            )}
+            {mode === "manual" && (<>
             {/* Global / Regional tabs */}
             <div className="bg-cb-page flex gap-1 h-11 items-center p-1 rounded-[10px] shrink-0">
               {(["global", "regional"] as const).map((t) => (
@@ -588,6 +626,7 @@ export default function DesktopWorkspace({
             </>)}
 
             <div className="h-px bg-cb-border-default shrink-0" />
+            </>)}
 
             {/* Rug settings */}
             <SettingRow title="Texture" sub="Show the woven yarn">
@@ -651,6 +690,7 @@ export default function DesktopWorkspace({
               </div>
             </div>
           </div>
+          )}
 
           {refDialog && (
             <ReferenceDialog
@@ -661,11 +701,13 @@ export default function DesktopWorkspace({
           )}
 
           {/* Order bar */}
-          <div className="h-20 shrink-0 border-t border-cb-border-default flex items-center px-6">
-            <button className="flex-1 h-12 rounded-lg bg-cb-action text-white text-sm font-semibold hover:bg-cb-action-hover">
-              Request Colourway
-            </button>
-          </div>
+          {mode !== "ask" && (
+            <div className="h-20 shrink-0 border-t border-cb-border-default flex items-center px-6">
+              <button className="flex-1 h-12 rounded-lg bg-cb-action text-white text-sm font-semibold hover:bg-cb-action-hover">
+                Request Colourway
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>
