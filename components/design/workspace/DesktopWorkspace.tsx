@@ -14,7 +14,7 @@
 // follow-up PRs.
 // ───────────────────────────────────────────────────────────────────────────
 
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import React, { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import RecolorCanvas, {
   type RecolorCanvasHandle,
@@ -403,6 +403,43 @@ export default function DesktopWorkspace({
     recordScheme({ ...colorMap, ...entries }, source);
   };
 
+  // Selected colour: suggested yarns + browse all (Figma 45:2445 / 45:2987),
+  // rendered directly under the selected row.
+  const suggestedPanel = (hex: string) =>
+    selectedHex === hex && mode === "manual" && (
+              <div className="shrink-0 rounded-xl bg-cb-surface-selected p-3 -mt-1">
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-xs font-medium text-cb-secondary">Suggested Colours for <span className="text-cb-primary font-semibold">{rowName(selectedHex)}</span></p>
+                  <button className="text-xs text-cb-secondary hover:text-cb-primary" onClick={() => { setSelectedHex(null); setHighlightHex(null); }}>Done</button>
+                </div>
+                {locked.has(selectedHex) && (
+                  <p className="text-xs text-cb-secondary mb-2 flex items-center gap-1.5">
+                    <I.Lock width={12} height={12} /> This colour is locked. Unlock it in the list to change it.
+                  </p>
+                )}
+                <div className={`grid grid-cols-7 gap-x-1 gap-y-2 ${locked.has(selectedHex) ? "opacity-40 pointer-events-none" : ""}`}>
+                  {suggested.map((y) => {
+                    const chosen = colorMap[selectedHex]?.id === y.id;
+                    return (
+                      <button key={y.id} title={`${y.name} · ${y.code}`} onClick={() => applyYarn(selectedHex, y)} className="flex flex-col items-center gap-1 min-w-0">
+                        <span className={`relative size-9 rounded-full border ${chosen ? "border-2 border-cb-primary" : "border-black/10"}`} style={{ backgroundColor: y.hex }}>
+                          {chosen && <span className="absolute inset-0 flex items-center justify-center text-white drop-shadow"><I.Check width={14} height={14} /></span>}
+                        </span>
+                        <span className="text-[10px] text-cb-secondary truncate w-full text-center">{y.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  onClick={() => setPaletteOpen(true)}
+                  disabled={locked.has(selectedHex)}
+                  className="mt-3 w-full h-9 rounded-lg bg-white border border-cb-border-default text-[13px] font-semibold text-cb-primary flex items-center justify-center gap-2 hover:bg-cb-page disabled:opacity-40"
+                >
+                  <I.LayoutGrid /> Browse all colours
+                </button>
+              </div>
+            );
+
   const initial = (customerName || "You").trim().charAt(0).toUpperCase();
 
   return (
@@ -698,8 +735,8 @@ export default function DesktopWorkspace({
                 const isLocked = locked.has(entry.hex);
                 const isShown = highlightHex === entry.hex;
                 return (
+                  <React.Fragment key={entry.hex}>
                   <div
-                    key={entry.hex}
                     className={`group flex gap-3 h-12 items-center pl-2.5 pr-2 rounded-[10px] cursor-pointer ${
                       sel ? "bg-cb-surface-selected" : "hover:bg-cb-page"
                     }`}
@@ -743,44 +780,12 @@ export default function DesktopWorkspace({
                       </button>
                     </div>
                   </div>
+                  {suggestedPanel(entry.hex)}
+                  </React.Fragment>
                 );
               })}
             </div>
 
-            {/* Selected colour: suggested yarns + browse all (Figma 45:2445 / 45:2987) */}
-            {selectedHex && mode === "manual" && (
-              <div className="shrink-0 rounded-xl bg-cb-surface-selected p-3 -mt-1">
-                <div className="flex items-center justify-between mb-2">
-                  <p className="text-xs font-medium text-cb-secondary">Suggested Colours for <span className="text-cb-primary font-semibold">{rowName(selectedHex)}</span></p>
-                  <button className="text-xs text-cb-secondary hover:text-cb-primary" onClick={() => { setSelectedHex(null); setHighlightHex(null); }}>Done</button>
-                </div>
-                {locked.has(selectedHex) && (
-                  <p className="text-xs text-cb-secondary mb-2 flex items-center gap-1.5">
-                    <I.Lock width={12} height={12} /> This colour is locked. Unlock it in the list to change it.
-                  </p>
-                )}
-                <div className={`grid grid-cols-7 gap-x-1 gap-y-2 ${locked.has(selectedHex) ? "opacity-40 pointer-events-none" : ""}`}>
-                  {suggested.map((y) => {
-                    const chosen = colorMap[selectedHex]?.id === y.id;
-                    return (
-                      <button key={y.id} title={`${y.name} · ${y.code}`} onClick={() => applyYarn(selectedHex, y)} className="flex flex-col items-center gap-1 min-w-0">
-                        <span className={`relative size-9 rounded-full border ${chosen ? "border-2 border-cb-primary" : "border-black/10"}`} style={{ backgroundColor: y.hex }}>
-                          {chosen && <span className="absolute inset-0 flex items-center justify-center text-white drop-shadow"><I.Check width={14} height={14} /></span>}
-                        </span>
-                        <span className="text-[10px] text-cb-secondary truncate w-full text-center">{y.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <button
-                  onClick={() => setPaletteOpen(true)}
-                  disabled={locked.has(selectedHex)}
-                  className="mt-3 w-full h-9 rounded-lg bg-white border border-cb-border-default text-[13px] font-semibold text-cb-primary flex items-center justify-center gap-2 hover:bg-cb-page disabled:opacity-40"
-                >
-                  <I.LayoutGrid /> Browse all colours
-                </button>
-              </div>
-            )}
             </>)}
 
             <div className="h-px bg-cb-border-default shrink-0" />
