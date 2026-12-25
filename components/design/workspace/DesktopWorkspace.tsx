@@ -16,7 +16,10 @@
 
 import { useMemo, useReducer, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import RecolorCanvas, { type RecolorCanvasHandle } from "@/components/design/RecolorCanvas";
+import RecolorCanvas, {
+  type RecolorCanvasHandle,
+  type RegionFillDelta,
+} from "@/components/design/RecolorCanvas";
 import type { PaletteEntry, YarnOption } from "@/types";
 import { hexToLab, deltaE } from "@/lib/color-match";
 import HighlightOverlay from "./HighlightOverlay";
@@ -127,6 +130,12 @@ export default function DesktopWorkspace({
   const [refDialog, setRefDialog] = useState(false);
   const [ready, setReady] = useState(false);
 
+  // Regional Select: fill one connected area at a time with a chosen yarn.
+  const [panelTab, setPanelTab] = useState<"global" | "regional">("global");
+  const [fillYarn, setFillYarn] = useState<YarnOption | null>(null);
+  const [fills, setFills] = useState<RegionFillDelta[]>([]);
+  const [regionNote, setRegionNote] = useState<string | null>(null);
+
   // Palette rows: real colours, sorted by coverage (biggest area first).
   const rows = useMemo(
     () =>
@@ -188,6 +197,39 @@ export default function DesktopWorkspace({
 
   const clearReference = () => setReference(null);
 
+  const switchTab = (tab: "global" | "regional") => {
+    setPanelTab(tab);
+    setSelectedHex(null);
+    setHighlightHex(null);
+    setRegionNote(null);
+    if (tab === "regional" && !fillYarn && libraryYarns.length) setFillYarn(libraryYarns[0]);
+  };
+
+  const onRegionFill = (d: RegionFillDelta) => {
+    if (locked.has(d.originalHex)) {
+      // Locked colour: revert immediately and explain.
+      canvasRef.current?.undoRegionFill();
+      setRegionNote(`${nameFromHex(d.originalHex)} is locked — unlock it to fill that area.`);
+      return;
+    }
+    setRegionNote(null);
+    setFills((f) => [...f, d]);
+  };
+
+  const undoLastFill = () => {
+    if (canvasRef.current?.undoRegionFill()) setFills((f) => f.slice(0, -1));
+  };
+
+  const clearFills = () => {
+    canvasRef.current?.clearRegionFills();
+    setFills([]);
+  };
+
+  const handleUndo = () => (panelTab === "regional" && fills.length ? undoLastFill() : dispatch({ type: "undo" }));
+  const handleReset = () => { dispatch({ type: "reset" }); clearFills(); };
+
+  const pxTotal = design.width * design.height;
+
   const initial = (customerName || "You").trim().charAt(0).toUpperCase();
 
   return (
@@ -236,7 +278,11 @@ export default function DesktopWorkspace({
 
           {/* Hint */}
           <p className="text-center text-[13px] text-cb-secondary shrink-0">
-            Pick a color to change it wherever it appears across the whole carpet
+            {panelTab === "regional"
+              ? fillYarn
+                ? <>Click any area of the rug to fill just that area with <span className="font-semibold text-cb-primary">{fillYarn.name}</span></>
+                : "Pick a yarn on the right, then click an area of the rug"
+              : "Pick a colour to change it wherever it appears across the whole carpet"}
           </p>
 
           {/* Canvas */}
@@ -253,11 +299,13 @@ export default function DesktopWorkspace({
                 palette={design.palette}
                 colorMap={colorMap}
                 selectedHex={selectedHex}
-                onColorPick={(hex) => setSelectedHex(hex)}
+                onColorPick={(hex) => { setSelectedHex(hex); setHighlightHex(hex); }}
                 textureEnabled={textureOn}
                 designName={design.name}
                 tileMultiplier={knotSize}
-                mode="global"
+                mode={panelTab === "regional" ? "region" : "global"}
+                fillYarn={fillYarn ?? undefined}
+                onRegionFillDelta={onRegionFill}
                 onRenderComplete={() => setReady(true)}
               />
               <HighlightOverlay
@@ -281,10 +329,10 @@ export default function DesktopWorkspace({
                 <ModeBtn active={mode === "ask"} icon={<I.Sparkles />} label="Ask Ai" onClick={() => setMode("ask")} />
               </div>
               <div className="bg-white shadow-card flex gap-0.5 h-11 items-center px-1.5 rounded-lg">
-                <IconBtn disabled={state.past.length === 0} onClick={() => dispatch({ type: "undo" })}><I.Undo /></IconBtn>
+                <IconBtn disabled={state.past.length === 0 && fills.length === 0} onClick={handleUndo}><I.Undo /></IconBtn>
                 <IconBtn disabled={state.future.length === 0} onClick={() => dispatch({ type: "redo" })}><I.Redo /></IconBtn>
                 <span className="w-px h-5 bg-cb-border-default mx-0.5" />
-                <TextBtn onClick={() => dispatch({ type: "reset" })}><I.RotateCcw /> Reset</TextBtn>
+                <TextBtn onClick={handleReset}><I.RotateCcw /> Reset</TextBtn>
                 <TextBtn disabled><I.Crop /> Crop</TextBtn>
                 <span className="w-px h-5 bg-cb-border-default mx-0.5" />
                 <IconBtn disabled><I.Minus /></IconBtn>
@@ -319,16 +367,92 @@ export default function DesktopWorkspace({
           <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-3 pt-4 px-6">
             {/* Global / Regional tabs */}
             <div className="bg-cb-page flex gap-1 h-11 items-center p-1 rounded-[10px] shrink-0">
-              <div className="flex-1 h-full flex items-center justify-center rounded-[7px] bg-white shadow-card text-[13px] font-semibold text-cb-primary">
-                Global Select
-              </div>
-              <div
-                className="flex-1 h-full flex items-center justify-center rounded-[7px] text-[13px] font-medium text-cb-secondary cursor-not-allowed"
-                title="Coming soon"
-              >
-                Regional Select
-              </div>
+              {(["global", "regional"] as const).map((t) => (
+                <button
+                  key={t}
+                  onClick={() => switchTab(t)}
+                  className={`flex-1 h-full flex items-center justify-center rounded-[7px] text-[13px] transition-colors ${
+                    panelTab === t
+                      ? "bg-white shadow-card font-semibold text-cb-primary"
+                      : "font-medium text-cb-secondary hover:text-cb-primary"
+                  }`}
+                >
+                  {t === "global" ? "Global Select" : "Regional Select"}
+                </button>
+              ))}
             </div>
+
+            {panelTab === "regional" && (
+              <>
+                <div className="flex flex-col gap-0.5 shrink-0">
+                  <p className="text-sm font-semibold text-cb-primary">Fill one area at a time</p>
+                  <p className="text-[13px] text-cb-secondary">
+                    Choose a yarn, then click an area on the rug. Only that connected area changes — the same colour elsewhere stays.
+                  </p>
+                </div>
+
+                <div className="shrink-0 rounded-xl border border-cb-border-default bg-white p-3">
+                  <div className="flex items-center gap-2 mb-2">
+                    {fillYarn && (
+                      <span className="size-6 rounded-full border border-cb-border-default" style={{ backgroundColor: fillYarn.hex }} />
+                    )}
+                    <p className="text-[13px] font-semibold flex-1 truncate">
+                      {fillYarn ? <>{fillYarn.name} <span className="text-cb-secondary font-normal">· {fillYarn.code}</span></> : "Pick a yarn"}
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-6 gap-1.5 max-h-40 overflow-y-auto">
+                    {libraryYarns.map((y) => (
+                      <button
+                        key={y.id}
+                        title={`${y.name} · ${y.code}`}
+                        onClick={() => setFillYarn(y)}
+                        className={`aspect-square rounded-md border ${
+                          fillYarn?.id === y.id ? "border-cb-primary ring-2 ring-cb-primary" : "border-cb-border-default"
+                        }`}
+                        style={{ backgroundColor: y.hex }}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                {regionNote && (
+                  <p className="text-xs text-cb-clay flex items-center gap-1.5 shrink-0"><I.Lock width={12} height={12} /> {regionNote}</p>
+                )}
+
+                <div className="shrink-0">
+                  <div className="flex items-center justify-between mb-1">
+                    <p className="text-sm font-semibold text-cb-primary">Areas filled</p>
+                    <p className="text-xs text-cb-secondary">{fills.length}</p>
+                  </div>
+                  {fills.length === 0 ? (
+                    <p className="text-[13px] text-cb-secondary">None yet.</p>
+                  ) : (
+                    <div className="flex flex-col gap-0.5">
+                      {[...fills].reverse().map((f, i) => (
+                        <div key={fills.length - i} className="flex items-center gap-3 h-10 pl-2.5 pr-2 rounded-[10px]">
+                          <span className="flex -space-x-1.5">
+                            <span className="size-5 rounded-full border border-white" style={{ backgroundColor: f.originalHex }} />
+                            <span className="size-5 rounded-full border border-white" style={{ backgroundColor: f.yarn.hex }} />
+                          </span>
+                          <p className="flex-1 min-w-0 text-[13px] truncate">
+                            <span className="text-cb-secondary">{nameFromHex(f.originalHex)} →</span> <span className="font-semibold">{f.yarn.name}</span>
+                          </p>
+                          <span className="text-xs text-cb-secondary">{Math.max(0.1, (f.pixelCount / pxTotal) * 100).toFixed(1)}%</span>
+                        </div>
+                      ))}
+                      <div className="flex gap-2 pt-1">
+                        <button onClick={undoLastFill} className="text-xs font-semibold text-cb-primary hover:underline">Undo last</button>
+                        <button onClick={clearFills} className="text-xs text-cb-secondary hover:text-cb-primary">Clear all areas</button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="h-px bg-cb-border-default shrink-0" />
+              </>
+            )}
+
+            {panelTab === "global" && (<>
 
             {/* Colours in this rug */}
             <div className="flex flex-col gap-0.5 shrink-0">
@@ -435,6 +559,8 @@ export default function DesktopWorkspace({
                 </div>
               </div>
             )}
+
+            </>)}
 
             <div className="h-px bg-cb-border-default shrink-0" />
 
