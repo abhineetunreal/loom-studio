@@ -28,6 +28,7 @@ import AutoPanel from "./AutoPanel";
 import AskAiPanel from "./AskAiPanel";
 import SubmissionForm from "@/components/design/SubmissionForm";
 import SaveToBoard, { type SavePayload } from "./SaveToBoard";
+import SharePopover from "./SharePopover";
 import CompareView from "./CompareView";
 import PaletteModal from "./PaletteModal";
 import { ThreeDView, RoomView } from "./RugViews";
@@ -106,6 +107,8 @@ type Props = {
   imageUrl: string;
   yarns: YarnOption[];
   initialColorMap: Record<string, YarnOption | null>;
+  /** Region fills from a saved colourway (?colorway=…), replayed once the canvas is ready. */
+  savedRegionFills?: { seedX: number; seedY: number; newYarnId: string; newYarnCode?: string; material?: string }[];
   yarnLibraryName: string;
   customerName?: string;
 };
@@ -116,6 +119,7 @@ export default function DesktopWorkspace({
   imageUrl,
   yarns,
   initialColorMap,
+  savedRegionFills = [],
   yarnLibraryName,
   customerName,
 }: Props) {
@@ -140,6 +144,7 @@ export default function DesktopWorkspace({
   const [ready, setReady] = useState(false);
   const [requestOpen, setRequestOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [savedToast, setSavedToast] = useState<string | null>(null);
   const [compareOpen, setCompareOpen] = useState(false);
   const [compareChosen, setCompareChosen] = useState<Set<string>>(new Set());
@@ -365,6 +370,48 @@ export default function DesktopWorkspace({
     }
     setSavedToast(folderId ? "Saved to your board" : "Saved");
     setTimeout(() => setSavedToast(null), 2500);
+  };
+
+  // Replay region fills from a saved colourway once the canvas is ready.
+  const replayed = useRef(false);
+  useEffect(() => {
+    if (!ready || replayed.current || savedRegionFills.length === 0) return;
+    replayed.current = true;
+    for (const f of savedRegionFills) {
+      const y = yarnById.get(f.newYarnId) ?? yarns.find((x) => x.code === f.newYarnCode && (!f.material || x.library === f.material));
+      if (y) canvasRef.current?.replayRegionFill(f.seedX, f.seedY, y);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
+
+  // Share: save the current look (name "Shared") and link straight to it.
+  const createShareLink = async () => {
+    const globalMap: Record<string, unknown> = {};
+    for (const [hex, y] of Object.entries(colorMap)) {
+      if (!y) continue;
+      globalMap[hex] = { hex: y.hex, yarnCode: y.code, yarnId: y.id, material: y.library ?? undefined, renderType: y.renderType, swatchImageUrl: y.swatchImageUrl };
+    }
+    const regionFills = fills.map((f) => ({
+      seedX: f.seedX, seedY: f.seedY, originalColor: f.originalHex,
+      newHex: f.yarn.hex, newYarnCode: f.yarn.code, newYarnId: f.yarn.id,
+      material: f.yarn.library ?? undefined, renderType: f.yarn.renderType, swatchImageUrl: f.yarn.swatchImageUrl,
+    }));
+    const res = await fetch("/api/colorways", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        designId,
+        name: `${design.name} · shared`,
+        operations: { globalMap, regionFills },
+        folderId: null,
+        snapshotDataUrl: canvasRef.current?.getSnapshot(1200, "jpeg", 0.85) ?? null,
+      }),
+    });
+    if (res.status === 401) throw new Error("Sign in to share your colours");
+    const d = (await res.json().catch(() => ({}))) as { colorway?: { id: string }; id?: string; error?: string };
+    const id = d.colorway?.id ?? d.id;
+    if (!res.ok || !id) throw new Error(d.error ?? "Couldn't create a link");
+    return `${location.origin}/designs/${designId}?colorway=${id}&v=2`;
   };
 
   // Snapshot of the live canvas for the 3D / room views; refreshed on changes.
@@ -598,9 +645,21 @@ export default function DesktopWorkspace({
                 <I.Check /> {savedToast}
               </div>
             )}
-            <button className="h-9 px-3.5 rounded-md bg-cb-action text-white text-[13px] font-semibold flex items-center gap-2 hover:bg-cb-action-hover">
+            <button
+              onClick={() => { setShareOpen((v) => !v); setSaveOpen(false); }}
+              aria-expanded={shareOpen}
+              className="h-9 px-3.5 rounded-md bg-cb-action text-white text-[13px] font-semibold flex items-center gap-2 hover:bg-cb-action-hover"
+            >
               <I.Share /> Share
             </button>
+            {shareOpen && (
+              <SharePopover
+                designName={design.name}
+                getSnapshot={() => canvasRef.current?.getSnapshot(1600, "jpeg", 0.92) ?? null}
+                createLink={createShareLink}
+                onClose={() => setShareOpen(false)}
+              />
+            )}
           </div>
 
           {/* Panel content */}
