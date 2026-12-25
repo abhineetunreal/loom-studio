@@ -27,6 +27,9 @@ import ReferenceDialog, { type Reference } from "./ReferenceDialog";
 import AutoPanel from "./AutoPanel";
 import AskAiPanel from "./AskAiPanel";
 import SubmissionForm from "@/components/design/SubmissionForm";
+import SaveToBoard, { type SavePayload } from "./SaveToBoard";
+import CompareView from "./CompareView";
+import { renderPreview } from "./useDesignPixels";
 import { useDesignPixels } from "./useDesignPixels";
 import * as I from "./icons";
 
@@ -134,6 +137,10 @@ export default function DesktopWorkspace({
   const [refDialog, setRefDialog] = useState(false);
   const [ready, setReady] = useState(false);
   const [requestOpen, setRequestOpen] = useState(false);
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [savedToast, setSavedToast] = useState<string | null>(null);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [compareChosen, setCompareChosen] = useState<Set<string>>(new Set());
 
   // History: schemes applied in this session, kept per design in localStorage.
   type Scheme = { id: string; label: string; yarnIds: Record<string, string>; source: string };
@@ -322,6 +329,47 @@ export default function DesktopWorkspace({
   const originalKey = JSON.stringify(Object.fromEntries(rows.filter((r) => initialColorMap[r.hex]).map((r) => [r.hex, initialColorMap[r.hex]!.id])));
   const nowIsSaved = schemes.some((sc) => JSON.stringify(sc.yarnIds) === nowKey) || nowKey === originalKey;
 
+  // Save the current look as a SavedColorway (same format the live viewer writes).
+  const saveColorway = async ({ folderId, name }: SavePayload) => {
+    const globalMap: Record<string, { hex: string; yarnCode: string; yarnId: string; material?: string; renderType?: "shader" | "photo"; swatchImageUrl?: string | null }> = {};
+    for (const [hex, y] of Object.entries(colorMap)) {
+      if (!y) continue;
+      globalMap[hex] = { hex: y.hex, yarnCode: y.code, yarnId: y.id, material: y.library ?? undefined, renderType: y.renderType, swatchImageUrl: y.swatchImageUrl };
+    }
+    const regionFills = fills.map((f) => ({
+      seedX: f.seedX, seedY: f.seedY, originalColor: f.originalHex,
+      newHex: f.yarn.hex, newYarnCode: f.yarn.code, newYarnId: f.yarn.id,
+      material: f.yarn.library ?? undefined, renderType: f.yarn.renderType, swatchImageUrl: f.yarn.swatchImageUrl,
+    }));
+    const stamp = new Date().toLocaleDateString(undefined, { day: "numeric", month: "short" });
+    const res = await fetch("/api/colorways", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        designId,
+        name: `${name} · ${stamp}`,
+        operations: { globalMap, regionFills },
+        folderId,
+        snapshotDataUrl: canvasRef.current?.getSnapshot(1200, "jpeg", 0.85) ?? null,
+      }),
+    });
+    if (res.status === 401) throw new Error("Sign in to save");
+    if (!res.ok) {
+      const d = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(d.error ?? "Save failed");
+    }
+    setSavedToast(folderId ? "Saved to your board" : "Saved");
+    setTimeout(() => setSavedToast(null), 2500);
+  };
+
+  const toggleCompare = (id: string) => {
+    setCompareChosen((prev) => {
+      const n = new Set(prev);
+      if (n.has(id)) n.delete(id); else if (n.size < 3) n.add(id);
+      return n;
+    });
+  };
+
   // Auto / Ask Ai hand back a full colour map; one undo step, and it joins History.
   const applyScheme = (map: Record<string, YarnOption>, source = "auto") => {
     const entries: Record<string, YarnOption | null> = {};
@@ -369,9 +417,12 @@ export default function DesktopWorkspace({
             </div>
 
             <div className="flex-1 flex justify-end min-w-0">
-              <button className="bg-cb-surface flex gap-2 h-10 items-center px-4 rounded-[20px] text-[13px] font-medium text-cb-primary hover:bg-cb-surface-muted">
+              <button
+                onClick={() => setCompareOpen(true)}
+                className="bg-cb-surface flex gap-2 h-10 items-center px-4 rounded-[20px] text-[13px] font-medium text-cb-primary hover:bg-cb-surface-muted"
+              >
                 <I.Columns />
-                Compare (0)
+                Compare ({compareChosen.size})
               </button>
             </div>
           </div>
@@ -450,7 +501,7 @@ export default function DesktopWorkspace({
         {/* Right panel */}
         <div className="w-[440px] shrink-0 bg-cb-surface border-l border-cb-border-default flex flex-col h-full">
           {/* Account bar */}
-          <div className="h-16 shrink-0 border-b border-cb-border-default flex items-center gap-2 px-6">
+          <div className="relative h-16 shrink-0 border-b border-cb-border-default flex items-center gap-2 px-6">
             <div className="flex-1 flex items-center gap-2 min-w-0">
               <div className="size-7 rounded-full bg-cb-clay text-white flex items-center justify-center text-[13px] font-semibold shrink-0">
                 {initial}
@@ -459,9 +510,26 @@ export default function DesktopWorkspace({
                 {customerName || "Your design"}
               </span>
             </div>
-            <button className="h-9 px-3.5 rounded-md border border-cb-primary bg-white text-[13px] font-semibold flex items-center gap-2 hover:bg-cb-surface">
+            <button
+              onClick={() => setSaveOpen((v) => !v)}
+              aria-expanded={saveOpen}
+              className="h-9 px-3.5 rounded-md border border-cb-primary bg-white text-[13px] font-semibold flex items-center gap-2 hover:bg-cb-surface"
+            >
               Save <I.ChevronDown width={14} height={14} />
             </button>
+            {saveOpen && (
+              <SaveToBoard
+                designName={design.name}
+                preview={smallPixels ? renderPreview(smallPixels, colorMap) : null}
+                onSave={saveColorway}
+                onClose={() => setSaveOpen(false)}
+              />
+            )}
+            {savedToast && (
+              <div className="absolute right-6 top-[52px] z-40 bg-cb-action text-white text-[13px] font-semibold px-3.5 py-2 rounded-lg shadow-card flex items-center gap-2">
+                <I.Check /> {savedToast}
+              </div>
+            )}
             <button className="h-9 px-3.5 rounded-md bg-cb-action text-white text-[13px] font-semibold flex items-center gap-2 hover:bg-cb-action-hover">
               <I.Share /> Share
             </button>
@@ -759,6 +827,19 @@ export default function DesktopWorkspace({
               </div>
             </div>
           </div>
+          )}
+
+          {compareOpen && (
+            <CompareView
+              pixels={smallPixels}
+              rows={rows}
+              now={colorMap}
+              schemes={schemes.map((sc) => ({ id: sc.id, label: sc.label, map: schemeMap(sc) }))}
+              chosen={compareChosen}
+              onToggle={toggleCompare}
+              onUse={(m) => dispatch({ type: "setMany", entries: m })}
+              onClose={() => setCompareOpen(false)}
+            />
           )}
 
           {requestOpen && (
