@@ -14,7 +14,7 @@
 // follow-up PRs.
 // ───────────────────────────────────────────────────────────────────────────
 
-import { useMemo, useReducer, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import RecolorCanvas, {
   type RecolorCanvasHandle,
@@ -26,6 +26,7 @@ import HighlightOverlay from "./HighlightOverlay";
 import ReferenceDialog, { type Reference } from "./ReferenceDialog";
 import AutoPanel from "./AutoPanel";
 import AskAiPanel from "./AskAiPanel";
+import SubmissionForm from "@/components/design/SubmissionForm";
 import { useDesignPixels } from "./useDesignPixels";
 import * as I from "./icons";
 
@@ -132,6 +133,13 @@ export default function DesktopWorkspace({
   const [reference, setReference] = useState<Reference | null>(null);
   const [refDialog, setRefDialog] = useState(false);
   const [ready, setReady] = useState(false);
+  const [requestOpen, setRequestOpen] = useState(false);
+
+  // History: schemes applied in this session, kept per design in localStorage.
+  type Scheme = { id: string; label: string; yarnIds: Record<string, string>; source: string };
+  const historyKey = `cb:schemes:${designId}`;
+  const [schemes, setSchemes] = useState<Scheme[]>([]);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
 
   // Regional Select: fill one connected area at a time with a chosen yarn.
   const [panelTab, setPanelTab] = useState<"global" | "regional">("global");
@@ -221,6 +229,7 @@ export default function DesktopWorkspace({
       if (best) entries[hex] = best;
     });
     dispatch({ type: "setMany", entries });
+    recordScheme({ ...colorMap, ...entries }, "reference");
   };
 
   const clearReference = () => setReference(null);
@@ -259,11 +268,66 @@ export default function DesktopWorkspace({
   const pxTotal = design.width * design.height;
   const smallPixels = useDesignPixels(imageUrl, design.width, design.height);
 
-  // Auto / Ask Ai hand back a full colour map; one undo step.
-  const applyScheme = (map: Record<string, YarnOption>) => {
+  const yarnById = useMemo(() => new Map(yarns.map((y) => [y.id, y])), [yarns]);
+
+  useEffect(() => {
+    // Deferred so the read happens after mount, not during render.
+    const t = setTimeout(() => {
+      try {
+        const raw = localStorage.getItem(historyKey);
+        if (raw) {
+          const parsed = JSON.parse(raw) as Scheme[];
+          if (Array.isArray(parsed)) setSchemes(parsed.slice(0, 6));
+        }
+      } catch { /* ignore */ }
+      setHistoryLoaded(true);
+    }, 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [historyKey]);
+
+  useEffect(() => {
+    if (!historyLoaded) return;
+    try { localStorage.setItem(historyKey, JSON.stringify(schemes)); } catch { /* quota */ }
+  }, [schemes, historyKey, historyLoaded]);
+
+  const recordScheme = (map: Record<string, YarnOption | null>, source: string) => {
+    const yarnIds: Record<string, string> = {};
+    for (const r of rows) { const y = map[r.hex]; if (y) yarnIds[r.hex] = y.id; }
+    const key = JSON.stringify(yarnIds);
+    setSchemes((prev) => {
+      if (prev[0] && JSON.stringify(prev[0].yarnIds) === key) return prev;
+      const n = prev.length + 1;
+      return [{ id: `${Date.now()}`, label: `Scheme ${n}`, yarnIds, source }, ...prev].slice(0, 6);
+    });
+  };
+
+  const schemeMap = (sc: Scheme): Record<string, YarnOption | null> => {
+    const m: Record<string, YarnOption | null> = {};
+    for (const r of rows) {
+      const y = sc.yarnIds[r.hex] ? yarnById.get(sc.yarnIds[r.hex]) : undefined;
+      m[r.hex] = locked.has(r.hex) ? colorMap[r.hex] ?? null : y ?? null;
+    }
+    return m;
+  };
+
+  const restoreScheme = (sc: Scheme) => dispatch({ type: "setMany", entries: schemeMap(sc) });
+  const restoreOriginal = () => {
+    const entries: Record<string, YarnOption | null> = {};
+    for (const r of rows) entries[r.hex] = locked.has(r.hex) ? colorMap[r.hex] ?? null : initialColorMap[r.hex] ?? null;
+    dispatch({ type: "setMany", entries });
+  };
+
+  const nowKey = JSON.stringify(Object.fromEntries(rows.filter((r) => colorMap[r.hex]).map((r) => [r.hex, colorMap[r.hex]!.id])));
+  const originalKey = JSON.stringify(Object.fromEntries(rows.filter((r) => initialColorMap[r.hex]).map((r) => [r.hex, initialColorMap[r.hex]!.id])));
+  const nowIsSaved = schemes.some((sc) => JSON.stringify(sc.yarnIds) === nowKey) || nowKey === originalKey;
+
+  // Auto / Ask Ai hand back a full colour map; one undo step, and it joins History.
+  const applyScheme = (map: Record<string, YarnOption>, source = "auto") => {
     const entries: Record<string, YarnOption | null> = {};
     for (const [hex, y] of Object.entries(map)) if (!locked.has(hex)) entries[hex] = y;
     dispatch({ type: "setMany", entries });
+    recordScheme({ ...colorMap, ...entries }, source);
   };
 
   const initial = (customerName || "You").trim().charAt(0).toUpperCase();
@@ -326,7 +390,7 @@ export default function DesktopWorkspace({
           </p>
 
           {/* Canvas */}
-          <div className="flex-1 min-h-0 flex items-center justify-center relative">
+          <div className="flex-1 min-h-0 flex items-start justify-center relative pb-[118px]">
             <div
               className="relative h-full max-h-full max-w-full"
               style={{ aspectRatio: `${design.width} / ${design.height}` }}
@@ -412,7 +476,7 @@ export default function DesktopWorkspace({
               yarns={yarns}
               locked={locked}
               pixels={smallPixels}
-              onApply={applyScheme}
+              onApply={(m) => applyScheme(m, "ask-ai")}
             />
           ) : (
           <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-3 pt-4 px-6">
@@ -664,32 +728,48 @@ export default function DesktopWorkspace({
             </SettingRow>
             <div className="h-px bg-cb-border-default shrink-0" />
 
-            {/* History (visual placeholder until schemes are persisted — PR5) */}
+            {/* History */}
             <div className="shrink-0 pb-4">
-              <p className="text-[13px] font-semibold mb-2.5">History</p>
+              <div className="flex items-center justify-between mb-2.5">
+                <p className="text-[13px] font-semibold">History</p>
+                {!nowIsSaved && (
+                  <button onClick={() => recordScheme(colorMap, "manual")} className="text-xs font-semibold text-cb-primary hover:underline">
+                    Save current
+                  </button>
+                )}
+              </div>
               <div className="grid grid-cols-2 gap-2">
-                {[
-                  { label: "Now", current: true, cols: rows.slice(0, 6).map((r) => swatchHex(r.hex)) },
-                  { label: "Original", current: false, cols: rows.slice(0, 6).map((r) => r.hex) },
-                ].map((s) => (
-                  <div key={s.label} className="flex flex-col gap-1">
-                    <div
-                      className={`h-9 flex rounded-lg overflow-hidden ${
-                        s.current ? "border-2 border-cb-primary" : "border border-cb-border-default"
-                      }`}
-                    >
-                      {s.cols.map((c, i) => (
-                        <span key={i} className="flex-1" style={{ backgroundColor: c }} />
-                      ))}
-                    </div>
-                    <span className={`text-xs ${s.current ? "font-semibold text-cb-primary" : "text-cb-secondary"}`}>
-                      {s.label}
-                    </span>
-                  </div>
-                ))}
+                <HistoryStrip label="Now" current cols={rows.slice(0, 6).map((r) => swatchHex(r.hex))} />
+                {schemes.map((sc) => {
+                  const m = schemeMap(sc);
+                  return (
+                    <HistoryStrip
+                      key={sc.id}
+                      label={sc.label}
+                      cols={rows.slice(0, 6).map((r) => m[r.hex]?.hex ?? r.hex)}
+                      onClick={() => restoreScheme(sc)}
+                    />
+                  );
+                })}
+                <HistoryStrip
+                  label="Original"
+                  cols={rows.slice(0, 6).map((r) => initialColorMap[r.hex]?.hex ?? r.hex)}
+                  onClick={restoreOriginal}
+                />
               </div>
             </div>
           </div>
+          )}
+
+          {requestOpen && (
+            <SubmissionForm
+              designId={designId}
+              designName={design.name}
+              palette={design.palette}
+              colorMap={colorMap}
+              getSnapshot={() => canvasRef.current?.getSnapshot(1200, "jpeg", 0.85) ?? null}
+              onClose={() => setRequestOpen(false)}
+            />
           )}
 
           {refDialog && (
@@ -703,7 +783,10 @@ export default function DesktopWorkspace({
           {/* Order bar */}
           {mode !== "ask" && (
             <div className="h-20 shrink-0 border-t border-cb-border-default flex items-center px-6">
-              <button className="flex-1 h-12 rounded-lg bg-cb-action text-white text-sm font-semibold hover:bg-cb-action-hover">
+              <button
+                onClick={() => setRequestOpen(true)}
+                className="flex-1 h-12 rounded-lg bg-cb-action text-white text-sm font-semibold hover:bg-cb-action-hover"
+              >
                 Request Colourway
               </button>
             </div>
@@ -807,6 +890,33 @@ function SettingRow({ title, sub, children }: { title: string; sub: string; chil
       </div>
       {children}
     </div>
+  );
+}
+
+function HistoryStrip({
+  label,
+  cols,
+  current,
+  onClick,
+}: {
+  label: string;
+  cols: string[];
+  current?: boolean;
+  onClick?: () => void;
+}) {
+  const strip = (
+    <div className={`h-9 flex rounded-lg overflow-hidden ${current ? "border-2 border-cb-primary" : "border border-cb-border-default"}`}>
+      {cols.map((c, i) => <span key={i} className="flex-1" style={{ backgroundColor: c }} />)}
+    </div>
+  );
+  const text = <span className={`text-xs ${current ? "font-semibold text-cb-primary" : "text-cb-secondary"}`}>{label}</span>;
+  return onClick ? (
+    <button onClick={onClick} className="flex flex-col gap-1 text-left group" title={`Go back to ${label}`}>
+      <span className="block rounded-lg group-hover:ring-2 group-hover:ring-cb-primary/40">{strip}</span>
+      {text}
+    </button>
+  ) : (
+    <div className="flex flex-col gap-1">{strip}{text}</div>
   );
 }
 
