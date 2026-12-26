@@ -45,7 +45,7 @@ export function RegionalPanel({ rows, yarns, fillYarn, onFillYarn, region, onCle
             <span className="size-9 rounded-lg border border-cb-border-default" style={region ? { backgroundColor: region.hex } : { backgroundImage: "repeating-linear-gradient(45deg,#ddd4cf 0 3px,transparent 3px 8px)" }} />
           )}
         </Slot>
-        <Slot picked={!!fillYarn} onClear={() => onFillYarn(null)} title={fillYarn?.code ?? "No colour yet"} sub={fillYarn ? fillYarn.hex.toUpperCase() : "Pick a yarn below"}>
+        <Slot picked={!!fillYarn} onClear={() => onFillYarn(null)} title={fillYarn?.name ?? "No colour yet"} sub={fillYarn ? fillYarn.hex.toUpperCase() : "Pick a yarn below"}>
           <span className="size-9 rounded-lg border border-cb-border-default" style={fillYarn ? { backgroundColor: fillYarn.hex } : { backgroundImage: "repeating-linear-gradient(45deg,#ddd4cf 0 3px,transparent 3px 8px)" }} />
         </Slot>
       </div>
@@ -55,7 +55,7 @@ export function RegionalPanel({ rows, yarns, fillYarn, onFillYarn, region, onCle
       {/* Colours on this rug (199:31194) */}
       <div className="flex flex-col gap-2 shrink-0">
         <p className="text-[13px] font-semibold text-cb-primary">Colours on this rug</p>
-        <div className="flex flex-wrap gap-y-2 justify-between">
+        <div className="grid grid-cols-5 min-[1280px]:grid-cols-6 gap-y-2 justify-between">
           {rows.map((r) => {
             const y = yarnForRow(r.hex);
             const sel = !!y && fillYarn?.id === y.id;
@@ -92,9 +92,9 @@ export function RegionalPanel({ rows, yarns, fillYarn, onFillYarn, region, onCle
             </span>
           )}
         </div>
-        <div className="flex flex-wrap gap-y-2.5 justify-between pb-4">
+        <div className="grid grid-cols-5 min-[1280px]:grid-cols-6 gap-y-2.5 justify-between pb-4">
           {list.map((y) => (
-            <Tile key={y.id} hex={y.hex} label={y.code} selected={fillYarn?.id === y.id} onClick={() => onFillYarn(y)} title={`${y.name} · ${y.code}`} />
+            <Tile key={y.id} hex={y.hex} label={y.name} selected={fillYarn?.id === y.id} onClick={() => onFillYarn(y)} title={y.name} />
           ))}
         </div>
       </div>

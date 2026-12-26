@@ -188,7 +188,7 @@ export default function AskAiPanel({
 
       {/* Composer */}
       <div className="shrink-0 px-6 pb-6 flex flex-col gap-3">
-        <div className="flex gap-2 overflow-x-auto no-scrollbar">
+        <div className="flex flex-wrap gap-2">
           {SUGGESTIONS.map((s) => (
             <button key={s} onClick={() => send(s)} disabled={busy}
               className="shrink-0 h-8 px-3 rounded-full border border-cb-border-default bg-cb-surface text-xs font-medium text-cb-primary hover:bg-white disabled:opacity-50">

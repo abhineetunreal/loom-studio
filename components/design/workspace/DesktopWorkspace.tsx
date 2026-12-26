@@ -348,24 +348,25 @@ export default function DesktopWorkspace({
   const rugPoint = (e: React.PointerEvent | React.MouseEvent) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
-    if (fx < 0 || fy < 0 || fx >= 1 || fy >= 1 || !smallPixels) return null;
-    const sx = Math.floor(fx * smallPixels.width), sy = Math.floor(fy * smallPixels.height);
-    const i = (sy * smallPixels.width + sx) * 4;
-    if (smallPixels.data[i + 3] < 200) return null;
-    const hex = "#" + [0, 1, 2].map((k) => smallPixels.data[i + k].toString(16).padStart(2, "0")).join("");
+    const pxs = nativePixels ?? smallPixels;
+    if (fx < 0 || fy < 0 || fx >= 1 || fy >= 1 || !pxs) return null;
+    const sx = Math.floor(fx * pxs.width), sy = Math.floor(fy * pxs.height);
+    const i = (sy * pxs.width + sx) * 4;
+    if (pxs.data[i + 3] < 200) return null;
+    const hex = "#" + [0, 1, 2].map((k) => pxs.data[i + k].toString(16).padStart(2, "0")).join("");
     if (!rows.some((row) => row.hex === hex)) return null;
     return { hex, x: Math.floor(fx * design.width), y: Math.floor(fy * design.height), cx: e.clientX - r.left, cy: e.clientY - r.top, sx, sy };
   };
 
   /** 36px crop of the design around a point, for the region slot. */
   const regionThumb = (sx: number, sy: number) => {
-    if (!smallPixels) return null;
-    const size = 18, c = document.createElement("canvas"); c.width = c.height = size * 2;
+    const pxs = nativePixels ?? smallPixels;
+    if (!pxs) return null;
+    const size = Math.max(18, Math.round(pxs.width / 12)), c = document.createElement("canvas"); c.width = c.height = 72;
     const ctx = c.getContext("2d"); if (!ctx) return null;
-    const src = document.createElement("canvas"); src.width = smallPixels.width; src.height = smallPixels.height;
-    src.getContext("2d")?.putImageData(new ImageData(new Uint8ClampedArray(smallPixels.data), smallPixels.width, smallPixels.height), 0, 0);
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(src, sx - size / 2, sy - size / 2, size, size, 0, 0, size * 2, size * 2);
+    const src = document.createElement("canvas"); src.width = pxs.width; src.height = pxs.height;
+    src.getContext("2d")?.putImageData(new ImageData(new Uint8ClampedArray(pxs.data), pxs.width, pxs.height), 0, 0);
+    ctx.drawImage(src, sx - size / 2, sy - size / 2, size, size, 0, 0, 72, 72);
     return c.toDataURL();
   };
 
@@ -395,7 +396,7 @@ export default function DesktopWorkspace({
     }
     setRegionNote(null);
     setFills((f) => [...f, d]);
-    setFillToast(`${rowName(d.originalHex)} area is now ${d.yarn.code}`);
+    setFillToast(`${rowName(d.originalHex)} area is now ${d.yarn.name}`);
   };
 
   useEffect(() => {
@@ -417,6 +418,12 @@ export default function DesktopWorkspace({
   const handleReset = () => { dispatch({ type: "reset" }); clearFills(); };
 
   const smallPixels = useDesignPixels(imageUrl, design.width, design.height);
+  // Full-resolution copy for naming the area under the pointer (the fill runs at native resolution).
+  const nativePixels = useDesignPixels(imageUrl, design.width, design.height, design.width);
+
+  // A highlight belongs to Manual · Global · Top view; clear it when leaving.
+  const changeMode = (m: typeof mode) => { setMode(m); setHighlightHex(null); };
+  const changeView = (v: typeof view) => { setView(v); setHighlightHex(null); };
 
   const yarnById = useMemo(() => new Map(yarns.map((y) => [y.id, y])), [yarns]);
 
@@ -643,15 +650,6 @@ export default function DesktopWorkspace({
       {stepsHidden && (
         <>
           <div className="absolute top-0 inset-x-0 h-2.5 z-50" onMouseEnter={showSteps} />
-          <button
-            onClick={showSteps}
-            className="absolute top-2.5 left-1/2 -translate-x-1/2 z-50 bg-white shadow-card rounded-full pl-2 pr-3 py-1.5 text-xs font-semibold flex items-center gap-2 hover:bg-cb-page"
-            title="Show steps"
-          >
-            <span className="size-5 rounded-full bg-cb-action text-white text-[11px] flex items-center justify-center">2</span>
-            Customise
-            <I.ChevronDown width={12} height={12} />
-          </button>
         </>
       )}
 
@@ -660,10 +658,21 @@ export default function DesktopWorkspace({
         {/* Canvas · padding 24 (16 narrow/short) · gaps 16 (12 short) */}
         <div className="flex-1 min-w-0 flex flex-col bg-cb-page relative p-4 min-[1024px]:p-6 [@media(max-height:859px)]:p-4 gap-4 [@media(max-height:859px)]:gap-3">
           {/* Toolbar · 40 high: breadcrumb left, views centred, Compare right */}
-          <div className="relative flex items-center h-10 shrink-0">
+          <div className="relative flex items-center gap-3 h-10 shrink-0">
+            {stepsHidden && (
+              <button
+                onClick={showSteps}
+                className="shrink-0 bg-white shadow-card rounded-full pl-1.5 pr-2.5 h-8 text-xs font-semibold flex items-center gap-1.5 hover:bg-cb-page"
+                title="Show steps"
+              >
+                <span className="size-5 rounded-full bg-cb-action text-white text-[11px] flex items-center justify-center">2</span>
+                <span className="max-[1279px]:hidden">Customise</span>
+                <I.ChevronDown width={12} height={12} />
+              </button>
+            )}
             <Link
               href="/designs"
-              className="flex items-center gap-1.5 text-[13px] text-cb-secondary hover:text-cb-primary min-w-0 max-w-[30%]"
+              className="flex items-center gap-1.5 text-[13px] text-cb-secondary hover:text-cb-primary min-w-0 max-w-[28%]"
             >
               <I.ChevronLeft />
               <span className="font-medium max-[1279px]:hidden">All designs</span>
@@ -671,9 +680,9 @@ export default function DesktopWorkspace({
               <span className="font-semibold text-cb-primary truncate">{design.name}</span>
             </Link>
             <div className="absolute left-1/2 -translate-x-1/2 bg-cb-surface flex gap-0.5 items-center p-1 rounded-[20px]">
-              <ViewTab active={view === "top"} icon={<I.LayoutGrid />} label="Top view" onClick={() => setView("top")} />
-              <ViewTab active={view === "3d"} icon={<I.Box />} label="3D view" onClick={() => setView("3d")} disabled={!ready} />
-              <ViewTab active={view === "room"} icon={<I.Sofa />} label="In my room" onClick={() => setView("room")} disabled={!ready} />
+              <ViewTab active={view === "top"} icon={<I.LayoutGrid />} label="Top view" onClick={() => changeView("top")} />
+              <ViewTab active={view === "3d"} icon={<I.Box />} label="3D view" onClick={() => changeView("3d")} disabled={!ready} />
+              <ViewTab active={view === "room"} icon={<I.Sofa />} label="In my room" onClick={() => changeView("room")} disabled={!ready} />
             </div>
             <button
               onClick={() => setCompareOpen(true)}
@@ -702,10 +711,12 @@ export default function DesktopWorkspace({
               ? "Describe a mood, a room or a photo — Ask Ai proposes a scheme you can apply"
               : panelTab === "regional"
               ? fillYarn
-                ? <>Your brush is loaded with <span className="font-semibold text-cb-primary">{fillYarn.code}</span>. Click a region to fill it.</>
+                ? <>Your brush is loaded with <span className="font-semibold text-cb-primary">{fillYarn.name}</span>. Click a region to fill it.</>
                 : pickedRegion
                 ? <>Now pick a colour for the <span className="font-semibold text-cb-primary">{pickedRegion.name}</span>.</>
                 : "Click a region on the rug, or pick a colour first."
+              : highlightHex
+              ? "The white border defines the selected area"
               : "Pick a colour to change it wherever it appears across the whole carpet"}
           </p>
 
@@ -751,6 +762,7 @@ export default function DesktopWorkspace({
                   onPlacement={setPlacement}
                   pins={placement ? roomPins : []}
                   onChooseFile={chooseRoomFile}
+                  hasSavedRooms={savedRooms.length > 0}
                 />
               )}
               {!ready && (
@@ -766,7 +778,7 @@ export default function DesktopWorkspace({
                 >
                   <p className="text-[13px] leading-[18px] font-semibold">{rowName(hoverRegion.hex)} area</p>
                   <p className="text-xs leading-4 text-white/80">
-                    {locked.has(hoverRegion.hex) ? "Locked" : fillYarn ? `Click to fill with ${fillYarn.code}` : "Click to select, or pick a colour"}
+                    {locked.has(hoverRegion.hex) ? "Locked" : fillYarn ? `Click to fill with ${fillYarn.name}` : "Click to select, or pick a colour"}
                   </p>
                 </div>
               )}
@@ -783,9 +795,9 @@ export default function DesktopWorkspace({
           {/* Controls · 48 each · two rows 12 apart; one row on short windows that are ≥1280 wide */}
           <div className="shrink-0 self-center flex flex-col items-center gap-3 [@media(max-height:859px)_and_(min-width:1280px)]:flex-row">
             <div className="bg-white shadow-card flex gap-3 items-center h-12 px-[15px] rounded-lg">
-              <ModeBtn active={mode === "manual"} icon={<I.Pencil />} label="Manual" onClick={() => setMode("manual")} />
-              <ModeBtn active={mode === "auto"} icon={<I.Wand />} label="Auto" onClick={() => setMode("auto")} />
-              <ModeBtn active={mode === "ask"} icon={<I.Sparkles />} label="Ask Ai" onClick={() => setMode("ask")} />
+              <ModeBtn active={mode === "manual"} icon={<I.Pencil />} label="Manual" onClick={() => changeMode("manual")} />
+              <ModeBtn active={mode === "auto"} icon={<I.Wand />} label="Auto" onClick={() => changeMode("auto")} />
+              <ModeBtn active={mode === "ask"} icon={<I.Sparkles />} label="Ask Ai" onClick={() => changeMode("ask")} />
             </div>
             <div className="bg-white shadow-card flex gap-0.5 h-12 items-center px-1.5 rounded-lg">
               <IconBtn disabled={state.past.length === 0 && fills.length === 0} onClick={handleUndo}><I.Undo /></IconBtn>
@@ -1193,7 +1205,7 @@ function ViewTab({ active, icon, label, disabled, onClick }: { active?: boolean;
     <button
       disabled={disabled}
       onClick={onClick}
-      className={`flex gap-1.5 h-8 items-center px-3.5 rounded-2xl text-[13px] ${
+      className={`flex gap-1.5 h-8 items-center px-3.5 rounded-2xl text-[13px] whitespace-nowrap ${
         active ? "bg-cb-action text-white font-semibold" : "text-cb-primary font-medium hover:bg-cb-page"
       } ${disabled ? "opacity-45 cursor-not-allowed" : ""}`}
       title={disabled ? "Loading…" : undefined}
