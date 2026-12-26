@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import CanvasZone from "./CanvasZone";
-import ColorSheet from "./ColorSheet";
+import ColorSheet, { colourName } from "./ColorSheet";
 import RegionalSheet from "./RegionalSheet";
+import { isLimitedTier } from "@/types";
 import type { RegionSelection } from "./RecolorCanvas";
 import BottomSheet from "./BottomSheet";
 import type { RecolorCanvasHandle, RegionFillDelta, RegionUndoDelta } from "./RecolorCanvas";
@@ -109,16 +110,19 @@ export default function MobileStudio({
   // The colour dots are off until the user taps Colors; tapping it again hides
   // them (and closes any open picker).
   const [showDots, setShowDots] = useState(false);
-  // Regional: the fill-colour palette (persistent while painting regions).
+  // Regional: whether the colour sheet is showing.
   const [regionalOpen, setRegionalOpen] = useState(false);
-  // Regional flow — paint bucket:
-  //  activeYarn  — the loaded bucket colour. Once set, tapping any motif fills it
-  //                immediately (committed) and it stays until the user picks a
-  //                different colour.
-  //  selWaiting  — a motif tapped BEFORE a colour was chosen: highlighted and
-  //                waiting for the user to pick a colour to paint it with.
-  const [activeYarn, setActiveYarn] = useState<YarnOption | null>(null);
-  const [selWaiting, setSelWaiting] = useState<RegionSelection | null>(null);
+  // Regional flow — two modes:
+  //  SELECT (bucketYarn === null): tap a motif → it highlights + the palette
+  //    opens; picking a colour previews it live on that motif; "Use this color"
+  //    commits it and loads the paint bucket.
+  //  BUCKET (bucketYarn !== null): the palette is replaced by a paint-bucket pill
+  //    showing the loaded colour; tapping any motif highlights + fills it with
+  //    that colour. Tap the pill to switch colours.
+  const [selMotif, setSelMotif] = useState<RegionSelection | null>(null);   // highlighted motif
+  const [previewYarn, setPreviewYarn] = useState<YarnOption | null>(null);  // live preview on selMotif
+  const [bucketYarn, setBucketYarn] = useState<YarnOption | null>(null);    // loaded bucket colour
+  const inBucket = bucketYarn !== null;
   // A single "coming soon" sheet stands in for not-yet-built panels (PR2+).
   const [stub, setStub] = useState<{ title: string; note: string } | null>(null);
 
@@ -141,22 +145,33 @@ export default function MobileStudio({
     setStub({ title, note });
   }
 
-  // Full exit: drop the highlight AND the loaded bucket colour. Committed fills
-  // stay (they're in the engine's undo stack). Used when leaving regional or
-  // closing the palette.
+  // Full exit from regional: revert any uncommitted preview, drop the highlight
+  // and unload the bucket. Committed fills stay (they're in the undo stack).
   function resetRegional() {
+    if (previewYarn) canvasRef.current?.undoRegionFill();
     canvasRef.current?.clearRegionSelection();
-    setSelWaiting(null);
-    setActiveYarn(null);
+    setSelMotif(null);
+    setPreviewYarn(null);
+    setBucketYarn(null);
+    setRegionalOpen(false);
   }
 
   function toggleColors() {
     setActiveTool("colors");
     if (scope === "regional") {
-      // In regional, Colors toggles the fill-colour palette. Closing it abandons
-      // any in-progress (uncommitted) region preview.
+      if (inBucket) {
+        // Bucket mode: Colors opens the palette to switch the loaded colour.
+        setRegionalOpen((v) => !v);
+        return;
+      }
+      // Select mode: toggle the palette; closing it abandons an uncommitted preview.
       setRegionalOpen((v) => {
-        if (v) resetRegional();
+        if (v) {
+          if (previewYarn) canvasRef.current?.undoRegionFill();
+          canvasRef.current?.clearRegionSelection();
+          setSelMotif(null);
+          setPreviewYarn(null);
+        }
         return !v;
       });
       return;
@@ -168,30 +183,62 @@ export default function MobileStudio({
     });
   }
 
-  // ── Regional flow — paint bucket ─────────────────────────────────────────
+  // ── Regional flow ─────────────────────────────────────────────────────────
   function handleRegionSelect(sel: RegionSelection | null) {
     if (!sel) return; // tapped a transparent / empty spot — ignore
-    if (activeYarn) {
-      // A colour is loaded — paint this motif immediately (committed) and keep
-      // the colour loaded for the next tap.
-      canvasRef.current?.replayRegionFill(sel.seedX, sel.seedY, activeYarn);
-      canvasRef.current?.clearRegionSelection();
-      setSelWaiting(null);
+    if (inBucket) {
+      // BUCKET mode: paint the tapped motif with the loaded colour (committed)
+      // and keep it highlighted.
+      canvasRef.current?.replayRegionFill(sel.seedX, sel.seedY, bucketYarn!);
+      setSelMotif(sel);
+      setPreviewYarn(null);
     } else {
-      // No colour yet — highlight this motif and wait for the user to pick one.
-      setSelWaiting(sel);
+      // SELECT mode: highlight this motif and open the palette to preview a colour.
+      if (previewYarn) canvasRef.current?.undoRegionFill(); // revert previous motif's preview
+      setSelMotif(sel);
+      setPreviewYarn(null);
       setRegionalOpen(true);
     }
   }
 
   function handleRegionPickYarn(yarn: YarnOption) {
-    setActiveYarn(yarn); // load the bucket — stays until a different colour is picked
-    if (selWaiting) {
-      // A motif was already highlighted — paint it with the chosen colour.
-      canvasRef.current?.replayRegionFill(selWaiting.seedX, selWaiting.seedY, yarn);
-      canvasRef.current?.clearRegionSelection();
-      setSelWaiting(null);
+    if (inBucket) {
+      // Switching the bucket colour; next taps use it.
+      setBucketYarn(yarn);
+      setRegionalOpen(false);
+      return;
     }
+    // SELECT mode: live-preview the colour on the highlighted motif.
+    if (!selMotif) return; // tap a motif first
+    if (previewYarn) canvasRef.current?.undoRegionFill(); // swap preview colour
+    canvasRef.current?.replayRegionFill(selMotif.seedX, selMotif.seedY, yarn);
+    setPreviewYarn(yarn);
+  }
+
+  function handleUseColor() {
+    // Commit the previewed fill (already in the undo stack) and load the bucket.
+    setBucketYarn(previewYarn);
+    canvasRef.current?.clearRegionSelection();
+    setSelMotif(null);
+    setPreviewYarn(null);
+    setRegionalOpen(false);
+  }
+
+  function handleCancelRegion() {
+    // Back out of the current motif (revert its preview) and close the palette.
+    if (previewYarn) canvasRef.current?.undoRegionFill();
+    canvasRef.current?.clearRegionSelection();
+    setSelMotif(null);
+    setPreviewYarn(null);
+    setRegionalOpen(false);
+  }
+
+  function exitBucket() {
+    // Leave paint-bucket mode (keep the fills), back to "tap a motif".
+    canvasRef.current?.clearRegionSelection();
+    setSelMotif(null);
+    setBucketYarn(null);
+    setRegionalOpen(false);
   }
 
   function handleToolTap(tool: ToolId) {
@@ -216,7 +263,11 @@ export default function MobileStudio({
     setShowDots(false);
     onPickerClose();     // drop any open global picker / selected colour
     onSetMode("region");
-    setRegionalOpen(true); // land with the fill palette open (Figma frame 18)
+    // Land idle: no motif selected, palette closed — the hint invites a tap.
+    setSelMotif(null);
+    setPreviewYarn(null);
+    setBucketYarn(null);
+    setRegionalOpen(false);
   }
 
   function handleProceedToBuy() {
@@ -234,11 +285,13 @@ export default function MobileStudio({
 
   const hint =
     scope === "regional"
-      ? activeYarn
-        ? "Tap any motif to paint it — pick a new colour to switch"
-        : selWaiting
-          ? "Region selected — pick a colour to paint it"
-          : "Pick a colour, or tap a motif to start"
+      ? inBucket
+        ? "Tap any motif to paint it"
+        : previewYarn
+          ? "Trying a colour — Use it, or pick another"
+          : selMotif
+            ? "Region selected — pick a colour to try it"
+            : "Tap a motif to start"
       : !showDots
         ? "Tap Colors to see this rug's colours"
         : hasChanges
@@ -333,8 +386,8 @@ export default function MobileStudio({
             showColorDots={scope === "global" && showDots}
             onDotTap={(hex) => onSelectColor(hex)}
             onRegionSelect={handleRegionSelect}
-            regionFocusX={selWaiting ? (selWaiting.minX + selWaiting.maxX) / 2 : null}
-            regionFocusY={selWaiting ? (selWaiting.minY + selWaiting.maxY) / 2 : null}
+            regionFocusX={!inBucket && selMotif ? (selMotif.minX + selMotif.maxX) / 2 : null}
+            regionFocusY={!inBucket && selMotif ? (selMotif.minY + selMotif.maxY) / 2 : null}
             hideEditPill={hideChromeWithPalette}
             canvasRef={canvasRef}
             onUndo={onUndo}
@@ -380,6 +433,33 @@ export default function MobileStudio({
           <RailItem label="Ask AI" active={activeTool === "askai"} onTap={() => handleToolTap("askai")} icon={<SparkleIcon />} compact={compactRail} />
         </div>
         )}
+
+        {/* Paint-bucket pill (bucket mode). Shows the loaded colour; tap to paint
+            motifs, tap the pill to switch colour, × to stop. */}
+        {scope === "regional" && inBucket && !regionalOpen && bucketYarn && (
+          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 p-1 rounded-full bg-cb-surface-raised shadow-[0px_2px_12px_0px_#301a1f29]">
+            <button
+              onClick={() => setRegionalOpen(true)}
+              className="flex items-center gap-2 h-10 pl-3 pr-3.5 rounded-full active:bg-cb-page transition-colors"
+            >
+              <BucketIcon />
+              <span className="size-5 rounded-full border border-black/15 shrink-0" style={{ backgroundColor: bucketYarn.hex }} />
+              <span className="text-[13px] font-semibold text-cb-primary whitespace-nowrap">
+                {isLimitedTier(tierInfo.tier) ? colourName(bucketYarn.hex) : bucketYarn.code}
+              </span>
+              <span className="text-[12px] font-medium text-cb-secondary">Change</span>
+            </button>
+            <button
+              onClick={exitBucket}
+              aria-label="Stop painting"
+              className="flex items-center justify-center size-9 rounded-full text-cb-secondary active:bg-cb-page transition-colors"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="size-4">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* ── Bottom action bar ───────────────────────────────────── */}
@@ -416,15 +496,19 @@ export default function MobileStudio({
         />
       )}
 
-      {/* ── Regional fill-colour palette (persistent while painting) ── */}
+      {/* ── Regional colour sheet — SELECT preview, or BUCKET colour-switch ── */}
       {scope === "regional" && regionalOpen && (
         <RegionalSheet
           open
           yarns={yarns}
-          activeYarn={activeYarn}
-          regionWaiting={!!selWaiting}
+          changing={inBucket}
+          regionSelected={!!selMotif}
+          previewYarn={previewYarn}
+          bucketYarn={bucketYarn}
           onPickYarn={handleRegionPickYarn}
-          onClose={() => { resetRegional(); setRegionalOpen(false); }}
+          onUse={handleUseColor}
+          onCancel={handleCancelRegion}
+          onClose={inBucket ? () => setRegionalOpen(false) : handleCancelRegion}
           tierInfo={tierInfo}
           yarnLibraryName={yarnLibraryName}
           initialLibrary={initialLibrary}
@@ -573,6 +657,16 @@ function GuidesIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" strokeDasharray="3 2.5" className="size-full">
       <rect x="3.5" y="3.5" width="17" height="17" rx="2" />
+    </svg>
+  );
+}
+function BucketIcon() {
+  // Paint-bucket glyph for the regional "painting with" pill.
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className="size-[18px] text-cb-primary">
+      <path d="M19 11L11 3 3.5 10.5a1.5 1.5 0 0 0 0 2.1l5.9 5.9a1.5 1.5 0 0 0 2.1 0z" />
+      <path d="M8 6l8 8" />
+      <path d="M20.5 15.5s1.5 1.8 1.5 3a1.5 1.5 0 0 1-3 0c0-1.2 1.5-3 1.5-3z" fill="currentColor" stroke="none" />
     </svg>
   );
 }

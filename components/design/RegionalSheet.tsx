@@ -7,23 +7,32 @@ import { colourName, swatchThumbUrl } from "./ColorSheet";
 import type { TierInfo, YarnOption } from "@/types";
 
 // ─── RegionalSheet ───────────────────────────────────────────────────────────
-// The Regional Select palette (Figma frames 18-22). Region-first flow:
-//   1. Tap a region on the rug → it highlights (regionSelected becomes true).
-//   2. Pick a yarn here → it previews on that region (triedYarn).
-//   3. "Use this color" commits it to that region; "Cancel" reverts it.
-// Before a region is picked, choosing a yarn arms it (armedYarn) for the next
-// region tap — supporting the frame-18 "pick a region or a color first" path.
+// The Regional Select colour sheet, used in two modes:
+//  • SELECT (changing=false): a motif is highlighted on the rug. Picking a yarn
+//    previews it live on that motif; "Use this color" commits and loads the
+//    paint bucket, "Cancel" backs out.
+//  • CHANGE (changing=true): paint-bucket mode is on and the user tapped the
+//    bucket pill to switch colour. Picking a yarn sets the new bucket colour
+//    (no preview, no Use/Cancel).
 
 type Props = {
   open: boolean;
   yarns: YarnOption[];
-  /** The loaded bucket colour. Once set, tapping a motif paints it. */
-  activeYarn: YarnOption | null;
-  /** A motif is highlighted and waiting for a colour to be picked. */
-  regionWaiting: boolean;
-  /** Pick a yarn — loads the bucket (and paints a waiting motif). */
+  /** True = switching the loaded bucket colour; false = previewing on a motif. */
+  changing: boolean;
+  /** SELECT mode: whether a motif is currently highlighted. */
+  regionSelected: boolean;
+  /** SELECT mode: the yarn previewed live on the highlighted motif. */
+  previewYarn: YarnOption | null;
+  /** The loaded bucket colour (used to highlight the tile in CHANGE mode). */
+  bucketYarn: YarnOption | null;
+  /** Pick a yarn — previews it (SELECT) or sets the bucket colour (CHANGE). */
   onPickYarn: (yarn: YarnOption) => void;
-  /** Close the palette (X). */
+  /** SELECT mode: commit the previewed colour and load the bucket. */
+  onUse: () => void;
+  /** SELECT mode: revert the preview and deselect. */
+  onCancel: () => void;
+  /** Close the sheet (X). */
   onClose: () => void;
   tierInfo: TierInfo;
   yarnLibraryName: string;
@@ -35,9 +44,13 @@ type Props = {
 export default function RegionalSheet({
   open,
   yarns,
-  activeYarn,
-  regionWaiting,
+  changing,
+  regionSelected,
+  previewYarn,
+  bucketYarn,
   onPickYarn,
+  onUse,
+  onCancel,
   onClose,
   tierInfo,
   yarnLibraryName,
@@ -59,20 +72,23 @@ export default function RegionalSheet({
     [yarns, library]
   );
 
-  // The grid highlights the loaded bucket colour.
   const yarnLabel = (y: YarnOption) => (isDemo ? colourName(y.hex) : y.code);
+  // Which tile shows as picked: the bucket colour when switching, else the preview.
+  const highlightYarn = changing ? bucketYarn : previewYarn;
 
-  // Header title/subtitle track the flow state.
-  const title = activeYarn
-    ? `Painting with ${yarnLabel(activeYarn)}`
-    : regionWaiting
+  // Header title/subtitle track the mode.
+  const title = changing
+    ? "Change colour"
+    : regionSelected
       ? "Selected region"
       : "Colour one region at a time";
-  const subtitle = activeYarn
-    ? "Tap any motif to paint it — pick a new colour to switch"
-    : regionWaiting
-      ? "Pick a color below to paint it"
-      : "Pick a color, or tap a motif to start";
+  const subtitle = changing
+    ? "Pick a new colour to paint with"
+    : previewYarn
+      ? `Trying ${yarnLabel(previewYarn)}`
+      : regionSelected
+        ? "Pick a color below to try it"
+        : "Pick a region or a color first";
 
   const header = (
     <div className="shrink-0 flex items-center gap-3 px-5 pb-0.5">
@@ -92,6 +108,25 @@ export default function RegionalSheet({
     </div>
   );
 
+  // Footer: Cancel / Use this color — only in SELECT mode (CHANGE commits on tap).
+  const footer = changing ? undefined : (
+    <div className="flex items-stretch gap-2.5">
+      <button
+        onClick={onCancel}
+        className="flex-1 h-12 rounded-lg border border-cb-border-strong bg-cb-surface-raised text-[14px] font-semibold text-cb-primary"
+      >
+        Cancel
+      </button>
+      <button
+        onClick={onUse}
+        disabled={!previewYarn}
+        className="flex-1 h-12 rounded-lg bg-cb-action text-[14px] font-semibold text-white transition-colors active:bg-cb-action-hover disabled:opacity-40"
+      >
+        Use this color
+      </button>
+    </div>
+  );
+
   return (
     <BottomSheet
       open={open}
@@ -101,6 +136,7 @@ export default function RegionalSheet({
       interactBehind
       footerBorder={false}
       header={header}
+      footer={footer}
     >
       {/* Yarn source — "Pick a color" + library dropdown (ghost button) */}
       <div className="flex items-center justify-between gap-3 pt-0.5 pb-3">
@@ -134,7 +170,7 @@ export default function RegionalSheet({
       {/* Yarn tiles — 6-per-row grid, or one sideways-scrolling row on short screens */}
       <div className={oneRow ? "flex gap-2 overflow-x-auto no-scrollbar pb-2" : "grid grid-cols-6 gap-x-2 gap-y-3.5 pb-2"}>
         {libraryYarns.map((yarn) => {
-          const isSelected = activeYarn?.id === yarn.id;
+          const isSelected = highlightYarn?.id === yarn.id;
           const isPhoto = yarn.renderType === "photo" && !!yarn.swatchImageUrl;
           return (
             <button
