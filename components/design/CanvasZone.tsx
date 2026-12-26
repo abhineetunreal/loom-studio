@@ -538,13 +538,31 @@ export default function CanvasZone({
   // Anchors are computed once from the source pixels after the first render.
   const [dotAnchors, setDotAnchors] = useState<RegionAnchor[]>([]);
   useEffect(() => { setDotAnchors([]); }, [design.imageUrl]); // reset on design change
-  // Significant colours only, largest first, capped — matches the Figma's ~6 dots.
-  const colorDots = showColorDots
-    ? [...dotAnchors]
-        .filter((a) => a.percentage >= 1)
-        .sort((a, b) => b.percentage - a.percentage)
-        .slice(0, 8)
-    : [];
+  // Significant colours, largest first. A dot is shown only if it clears every
+  // already-shown dot by DOT_MIN_GAP on screen; dots hidden by crowding at the
+  // current zoom reappear as you zoom in (display gaps grow with zoom).
+  const DOT_MIN_GAP = 46; // px between dot centres
+  const colorDots = (() => {
+    if (!showColorDots) return [] as RegionAnchor[];
+    const sorted = [...dotAnchors]
+      .filter((a) => a.percentage >= 1)
+      .sort((a, b) => b.percentage - a.percentage);
+    const dispW = fitW * zoom;
+    const dispH = fitH * zoom;
+    const shown: RegionAnchor[] = [];
+    for (const a of sorted) {
+      const ax = (a.x / design.width) * dispW;
+      const ay = (a.y / design.height) * dispH;
+      const clear = shown.every((s) => {
+        const sx = (s.x / design.width) * dispW;
+        const sy = (s.y / design.height) * dispH;
+        return Math.hypot(ax - sx, ay - sy) >= DOT_MIN_GAP;
+      });
+      if (clear) shown.push(a);
+      if (shown.length >= 8) break;
+    }
+    return shown;
+  })();
 
   return (
     <div className={`flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden ${layout === "mobile" ? "bg-cb-page" : "bg-[#e8e5dd]"}`}>

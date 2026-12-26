@@ -423,47 +423,65 @@ const RecolorCanvas = forwardRef<RecolorCanvasHandle, Props>(function RecolorCan
       const pixels = originalPixels.current;
       if (!pixels) return [];
       const n = width * height;
-      // packed RGB int → palette meta (ignore pixels that aren't a palette colour,
-      // e.g. anti-aliased edges)
+      // packed RGB int → palette meta (ignore pixels that aren't a palette colour)
       const paletteInts = new Map<number, { hex: string; percentage: number }>();
       for (const e of palette) {
         const { r, g, b } = hexToRgb(e.hex);
         paletteInts.set((r << 16) | (g << 8) | b, { hex: e.hex, percentage: e.percentage });
       }
-      // Pass 1 — accumulate centroid of each colour's pixels.
-      const acc = new Map<number, { sx: number; sy: number; count: number }>();
+      const keyAt = (idx: number): number => {
+        const p = idx * 4;
+        if (pixels[p + 3] === 0) return -1;
+        return (pixels[p] << 16) | (pixels[p + 1] << 8) | pixels[p + 2];
+      };
+      // Pass 1 — label 4-connected components; keep each colour's LARGEST blob's
+      // centroid. This spreads the anchors to where each colour actually
+      // dominates (a border colour lands on the border, a motif colour on its
+      // biggest motif) instead of every anchor collapsing onto the rug's centre.
+      const visited = new Uint8Array(n);
+      const stack = new Int32Array(n);
+      const best = new Map<number, { cx: number; cy: number; size: number }>();
+      for (let start = 0; start < n; start++) {
+        if (visited[start]) continue;
+        visited[start] = 1;
+        const key = keyAt(start);
+        if (key === -1 || !paletteInts.has(key)) continue;
+        let sp = 0;
+        stack[sp++] = start;
+        let size = 0, sx = 0, sy = 0;
+        while (sp > 0) {
+          const idx = stack[--sp];
+          const x = idx % width;
+          const y = (idx / width) | 0;
+          size++; sx += x; sy += y;
+          if (x > 0) { const ni = idx - 1; if (!visited[ni] && keyAt(ni) === key) { visited[ni] = 1; stack[sp++] = ni; } }
+          if (x < width - 1) { const ni = idx + 1; if (!visited[ni] && keyAt(ni) === key) { visited[ni] = 1; stack[sp++] = ni; } }
+          if (y > 0) { const ni = idx - width; if (!visited[ni] && keyAt(ni) === key) { visited[ni] = 1; stack[sp++] = ni; } }
+          if (y < height - 1) { const ni = idx + width; if (!visited[ni] && keyAt(ni) === key) { visited[ni] = 1; stack[sp++] = ni; } }
+        }
+        const cur = best.get(key);
+        if (!cur || size > cur.size) best.set(key, { cx: sx / size, cy: sy / size, size });
+      }
+      // Pass 2 — snap each chosen centroid to the nearest actual pixel of that
+      // colour, so a dot never lands in a hole (e.g. a ring-shaped border whose
+      // centroid sits mid-rug).
+      const snapped = new Map<number, { bx: number; by: number; bd: number }>();
+      for (const [key, b] of best) snapped.set(key, { bx: Math.round(b.cx), by: Math.round(b.cy), bd: Infinity });
       for (let idx = 0, p = 0; idx < n; idx++, p += 4) {
         if (pixels[p + 3] === 0) continue;
         const key = (pixels[p] << 16) | (pixels[p + 1] << 8) | pixels[p + 2];
-        if (!paletteInts.has(key)) continue;
-        const x = idx % width;
-        const y = (idx / width) | 0;
-        const a = acc.get(key);
-        if (a) { a.sx += x; a.sy += y; a.count++; }
-        else acc.set(key, { sx: x, sy: y, count: 1 });
-      }
-      const best = new Map<number, { cx: number; cy: number; bx: number; by: number; bd: number }>();
-      for (const [key, a] of acc) {
-        const cx = a.sx / a.count;
-        const cy = a.sy / a.count;
-        best.set(key, { cx, cy, bx: Math.round(cx), by: Math.round(cy), bd: Infinity });
-      }
-      // Pass 2 — snap each anchor to the nearest actual pixel of its colour, so a
-      // dot never lands in a hole (e.g. a border colour whose centroid is mid-rug).
-      for (let idx = 0, p = 0; idx < n; idx++, p += 4) {
-        if (pixels[p + 3] === 0) continue;
-        const key = (pixels[p] << 16) | (pixels[p + 1] << 8) | pixels[p + 2];
-        const b = best.get(key);
-        if (!b) continue;
+        const s = snapped.get(key);
+        if (!s) continue;
+        const b = best.get(key)!;
         const x = idx % width;
         const y = (idx / width) | 0;
         const d = (x - b.cx) * (x - b.cx) + (y - b.cy) * (y - b.cy);
-        if (d < b.bd) { b.bd = d; b.bx = x; b.by = y; }
+        if (d < s.bd) { s.bd = d; s.bx = x; s.by = y; }
       }
       const out: RegionAnchor[] = [];
-      for (const [key, b] of best) {
+      for (const [key, s] of snapped) {
         const meta = paletteInts.get(key)!;
-        out.push({ hex: meta.hex, x: b.bx, y: b.by, percentage: meta.percentage });
+        out.push({ hex: meta.hex, x: s.bx, y: s.by, percentage: meta.percentage });
       }
       return out;
     },

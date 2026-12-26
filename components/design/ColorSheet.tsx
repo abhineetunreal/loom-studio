@@ -115,6 +115,7 @@ export default function ColorSheet({
       onClose={onClose}
       snapPoints={["half", "full"]}
       initialSnap="half"
+      interactBehind
       header={header}
       footer={footer}
     >

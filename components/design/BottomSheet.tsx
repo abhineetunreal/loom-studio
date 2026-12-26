@@ -25,6 +25,10 @@ type Props = {
   footer?: React.ReactNode;
   /** Dim + tap-to-close backdrop. Default true. */
   backdrop?: boolean;
+  /** When true the area above the sheet stays interactive (the backdrop no
+   *  longer blocks or closes on tap), so the content behind — e.g. the rug —
+   *  can still be panned/zoomed while the sheet is open. */
+  interactBehind?: boolean;
   children?: React.ReactNode;
   /** Extra classes for the scrollable content region. */
   contentClassName?: string;
@@ -53,6 +57,7 @@ export default function BottomSheet({
   header,
   footer,
   backdrop = true,
+  interactBehind = false,
   children,
   contentClassName,
 }: Props) {
@@ -133,16 +138,16 @@ export default function BottomSheet({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-40 md:hidden" aria-modal="true" role="dialog">
+    <div className={`fixed inset-0 z-40 md:hidden ${interactBehind ? "pointer-events-none" : ""}`} aria-modal={!interactBehind} role="dialog">
       {backdrop && (
         <div
-          className="absolute inset-0 bg-cb-primary/25"
-          style={{ opacity: Math.min(1, height / Math.max(1, maxSnap)) * 0.9 }}
-          onClick={onClose}
+          className={`absolute inset-0 bg-cb-primary/25 ${interactBehind ? "pointer-events-none" : ""}`}
+          style={{ opacity: Math.min(1, height / Math.max(1, maxSnap)) * (interactBehind ? 0.45 : 0.9) }}
+          onClick={interactBehind ? undefined : onClose}
         />
       )}
       <div
-        className="absolute inset-x-0 bottom-0 flex flex-col rounded-t-[20px] bg-cb-surface shadow-[0px_-4px_24px_0px_#301a1f1f]"
+        className={`absolute inset-x-0 bottom-0 flex flex-col rounded-t-[20px] bg-cb-surface shadow-[0px_-4px_24px_0px_#301a1f1f] ${interactBehind ? "pointer-events-auto" : ""}`}
         style={{
           height,
           transition: dragging ? "none" : "height 0.22s cubic-bezier(0.32,0.72,0,1)",

@@ -275,6 +275,7 @@ export default function MobileStudio({
       {/* ── Colour picker — half-height sheet, rug stays visible above ── */}
       {selectedHex && pickerEntry && (
         <ColorSheet
+          key={selectedHex}
           open
           yarns={yarns}
           targetEntry={pickerEntry}
