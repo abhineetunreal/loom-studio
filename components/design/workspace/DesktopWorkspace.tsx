@@ -587,7 +587,7 @@ export default function DesktopWorkspace({
           </div>
 
           {/* Stage: rug fills the height; view rail left, mode rail right */}
-          <div ref={stageRef} className="flex-1 min-h-0 relative flex items-center justify-center px-[92px] pt-2">
+          <div ref={stageRef} className="flex-1 min-h-0 relative flex items-center justify-center pl-[92px] pr-6 pt-2">
             <div className="absolute left-0 top-1/2 -translate-y-1/2 z-10 bg-white shadow-card rounded-[14px] p-1.5 flex flex-col gap-1">
               <RailBtn active={view === "top"} icon={<I.LayoutGrid />} label="Top view" onClick={() => setView("top")} />
               <RailBtn active={view === "3d"} icon={<I.Box />} label="3D view" onClick={() => setView("3d")} disabled={!ready} />
@@ -630,11 +630,6 @@ export default function DesktopWorkspace({
               )}
             </div>
 
-            <div className="absolute right-0 top-1/2 -translate-y-1/2 z-10 bg-white shadow-card rounded-[14px] p-1.5 flex flex-col gap-1">
-              <RailBtn soft active={mode === "manual"} icon={<I.Pencil />} label="Manual" onClick={() => setMode("manual")} />
-              <RailBtn soft active={mode === "auto"} icon={<I.Wand />} label="Auto" onClick={() => setMode("auto")} />
-              <RailBtn soft active={mode === "ask"} icon={<I.Sparkles />} label="Ask Ai" onClick={() => setMode("ask")} />
-            </div>
           </div>
 
           {/* Hint */}
@@ -654,17 +649,25 @@ export default function DesktopWorkspace({
               : "Pick a colour to change it wherever it appears across the whole carpet"}
           </p>
 
-          {/* Edit controls */}
-          <div className="shrink-0 self-center mt-2.5 bg-white shadow-card flex gap-0.5 h-11 items-center px-1.5 rounded-lg">
-            <IconBtn disabled={state.past.length === 0 && fills.length === 0} onClick={handleUndo}><I.Undo /></IconBtn>
-            <IconBtn disabled={state.future.length === 0} onClick={() => dispatch({ type: "redo" })}><I.Redo /></IconBtn>
-            <span className="w-px h-5 bg-cb-border-default mx-0.5" />
-            <TextBtn onClick={handleReset}><I.RotateCcw /> Reset</TextBtn>
-            <TextBtn disabled><I.Crop /> Crop</TextBtn>
-            <span className="w-px h-5 bg-cb-border-default mx-0.5" />
-            <IconBtn disabled><I.Minus /></IconBtn>
-            <span className="text-[13px] font-medium w-11 text-center">100%</span>
-            <IconBtn disabled><I.Plus /></IconBtn>
+          {/* Mode pill + edit controls (Figma 45:283) */}
+          <div className="shrink-0 self-center mt-2.5 flex flex-col items-center gap-3">
+            <div className="bg-white shadow-card flex gap-3 items-center px-[15px] py-3 rounded-lg">
+              <ModeBtn active={mode === "manual"} icon={<I.Pencil />} label="Manual" onClick={() => setMode("manual")} />
+              <ModeBtn active={mode === "auto"} icon={<I.Wand />} label="Auto" onClick={() => setMode("auto")} />
+              <ModeBtn active={mode === "ask"} icon={<I.Sparkles />} label="Ask Ai" onClick={() => setMode("ask")} />
+            </div>
+            <div className="bg-white shadow-card flex gap-0.5 h-11 items-center px-1.5 rounded-lg">
+              <IconBtn disabled={state.past.length === 0 && fills.length === 0} onClick={handleUndo}><I.Undo /></IconBtn>
+              <IconBtn disabled={state.future.length === 0} onClick={() => dispatch({ type: "redo" })}><I.Redo /></IconBtn>
+              <span className="w-px h-5 bg-cb-border-default mx-0.5" />
+              <TextBtn onClick={handleReset}><I.RotateCcw /> Reset</TextBtn>
+              <TextBtn disabled><I.Crop /> Crop</TextBtn>
+              <div className="bg-white shadow-card flex gap-0.5 h-11 items-center px-1.5 rounded-[22px] -mr-1.5">
+                <IconBtn disabled><I.Minus /></IconBtn>
+                <span className="text-[13px] font-medium w-11 text-center">100%</span>
+                <IconBtn disabled><I.Plus /></IconBtn>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -1062,6 +1065,20 @@ function Line({ strong }: { strong?: boolean }) {
   return <span className={`flex-1 h-px min-w-2 ${strong ? "bg-cb-primary" : "bg-cb-border-default"}`} />;
 }
 
+
+function ModeBtn({ active, icon, label, onClick }: { active?: boolean; icon: React.ReactNode; label: string; onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      className={`flex gap-1 items-center px-3 py-1.5 rounded text-[14px] font-medium ${
+        active ? "bg-cb-page text-cb-primary" : "text-cb-primary hover:bg-cb-page"
+      }`}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+}
 
 function RailBtn({ active, soft, icon, label, onClick, disabled }: { active?: boolean; soft?: boolean; icon: React.ReactNode; label: string; onClick: () => void; disabled?: boolean }) {
   return (
