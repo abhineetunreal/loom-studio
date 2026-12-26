@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import CanvasZone from "./CanvasZone";
 import ColorSheet from "./ColorSheet";
+import RegionalSheet from "./RegionalSheet";
 import BottomSheet from "./BottomSheet";
 import type { RecolorCanvasHandle, RegionFillDelta, RegionUndoDelta } from "./RecolorCanvas";
 import type { CropRect } from "./CropOverlay";
@@ -47,6 +48,11 @@ type Props = {
   onRegionFillDelta?: (d: RegionFillDelta) => void;
   onRegionUndoDelta?: (d: RegionUndoDelta) => void;
   onRegionClear?: () => void;
+  /** Recolour mode owned by DesignViewer: "global" (whole-colour) or "region" (flood-fill). */
+  mode: "global" | "region";
+  onSetMode: (m: "global" | "region") => void;
+  /** The yarn armed as the region-fill colour (region mode). */
+  selectedFillYarn: YarnOption | null;
   isCropping?: boolean;
   onToggleCrop?: () => void;
   cropRect?: CropRect | null;
@@ -56,7 +62,7 @@ type Props = {
   onRequestColorway?: () => void;
 };
 
-type ToolId = "colors" | "texture" | "knots" | "history" | "askai";
+type ToolId = "colors" | "texture" | "knots" | "guides" | "history" | "askai";
 type MenuId = "auto" | "view" | "contact" | "save" | "open";
 
 export default function MobileStudio({
@@ -87,6 +93,9 @@ export default function MobileStudio({
   onRegionFillDelta,
   onRegionUndoDelta,
   onRegionClear,
+  mode,
+  onSetMode,
+  selectedFillYarn,
   isCropping,
   onToggleCrop,
   cropRect,
@@ -96,10 +105,14 @@ export default function MobileStudio({
   onRequestColorway,
 }: Props) {
   const [activeTool, setActiveTool] = useState<ToolId>("colors");
-  const [scope, setScope] = useState<"global" | "regional">("global");
+  // Scope follows the recolour mode owned by DesignViewer so the tabs and the
+  // engine never disagree: "global" = whole-colour dots, "regional" = flood-fill.
+  const scope: "global" | "regional" = mode === "region" ? "regional" : "global";
   // The colour dots are off until the user taps Colors; tapping it again hides
   // them (and closes any open picker).
   const [showDots, setShowDots] = useState(false);
+  // Regional: the fill-colour palette (persistent while painting regions).
+  const [regionalOpen, setRegionalOpen] = useState(false);
   // A single "coming soon" sheet stands in for not-yet-built panels (PR2+).
   const [stub, setStub] = useState<{ title: string; note: string } | null>(null);
 
@@ -108,7 +121,7 @@ export default function MobileStudio({
   // so the adaptations below key off the visible window height. Each shorter band
   // adds to the ones above it.
   const vh = useViewportHeight();
-  const paletteOpen = !!selectedHex;
+  const paletteOpen = !!selectedHex || (scope === "regional" && regionalOpen);
   const compactRail = vh < 660;                     // side bar shows icons only
   const hideHint = vh < 660;                         // hint is hidden
   const hideChromeWithPalette = paletteOpen && vh < 900; // side bar + edit controls hide while the palette is open
@@ -124,6 +137,11 @@ export default function MobileStudio({
 
   function toggleColors() {
     setActiveTool("colors");
+    if (scope === "regional") {
+      // In regional, Colors toggles the fill-colour palette.
+      setRegionalOpen((v) => !v);
+      return;
+    }
     setShowDots((v) => {
       const next = !v;
       if (!next) onPickerClose(); // hiding the palette also closes any open picker
@@ -136,8 +154,23 @@ export default function MobileStudio({
     if (tool === "colors") return; // handled by toggleColors
     if (tool === "texture") openStub("Texture", "Wool texture controls are coming to mobile soon.");
     if (tool === "knots") openStub("Knots", "Knot-level detail view is coming to mobile soon.");
+    if (tool === "guides") openStub("Guides", "Region outlines are coming to mobile soon — for now, tap anywhere on the rug and that region recolours.");
     if (tool === "history") openStub("History", "Version history is coming to mobile soon.");
     if (tool === "askai") openStub("Ask AI", "AI assistance works best on desktop — open the studio there to chat about colours and share a room photo.");
+  }
+
+  // ── Global ⇄ Regional tabs ───────────────────────────────────────────────
+  function selectGlobal() {
+    setActiveTool("colors");
+    setRegionalOpen(false);
+    onSetMode("global");
+  }
+  function selectRegional() {
+    setActiveTool("colors");
+    setShowDots(false);
+    onPickerClose();     // drop any open global picker / selected colour
+    onSetMode("region");
+    setRegionalOpen(true); // land with the fill palette open (Figma frame 18)
   }
 
   function handleProceedToBuy() {
@@ -152,6 +185,19 @@ export default function MobileStudio({
     ? (effectivePalette.find((e) => e.hex === selectedHex) ??
        design.palette.find((e) => e.hex === selectedHex) ?? null)
     : null;
+
+  const hint =
+    scope === "regional"
+      ? selectedFillYarn
+        ? "Tap any part of the rug to paint it"
+        : regionalOpen
+          ? "Pick a colour, then tap a region to paint it"
+          : "Tap Colors to pick a colour"
+      : !showDots
+        ? "Tap Colors to see this rug's colours"
+        : hasChanges
+          ? "Tap a dot to change that colour everywhere on the rug"
+          : "Tap a dot to recolour that colour";
 
   return (
     <div className="lg:hidden flex flex-col h-full w-full bg-cb-page overflow-hidden">
@@ -198,7 +244,7 @@ export default function MobileStudio({
       <div className="shrink-0 px-3 pt-2 pb-1">
         <div className="flex items-center gap-1 h-11 p-1 rounded-[10px] bg-cb-page">
           <button
-            onClick={() => setScope("global")}
+            onClick={selectGlobal}
             className={`flex-1 h-full rounded-[7px] text-[13px] transition-colors ${
               scope === "global"
                 ? "bg-cb-surface-raised font-semibold text-cb-primary shadow-[0px_1px_1px_#301a1f14]"
@@ -208,10 +254,7 @@ export default function MobileStudio({
             Global Select
           </button>
           <button
-            onClick={() => {
-              setScope("regional");
-              openStub("Regional Select", "Painting one region at a time is coming to mobile soon — Global Select changes a colour everywhere.");
-            }}
+            onClick={selectRegional}
             className={`flex-1 h-full rounded-[7px] text-[13px] transition-colors ${
               scope === "regional"
                 ? "bg-cb-surface-raised font-semibold text-cb-primary shadow-[0px_1px_1px_#301a1f14]"
@@ -229,11 +272,7 @@ export default function MobileStudio({
         {/* Hint (hidden on short screens, per the guide) */}
         {!colorwayLoading && !hideHint && (
           <p className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-20 w-[min(88%,328px)] text-center text-[13px] font-medium text-cb-secondary">
-            {!showDots
-              ? "Tap Colors to see this rug's colours"
-              : hasChanges
-                ? "Tap a dot to change that colour everywhere on the rug"
-                : "Tap a dot to recolour that colour"}
+            {hint}
           </p>
         )}
 
@@ -245,7 +284,7 @@ export default function MobileStudio({
             colorMap={colorMap}
             selectedHex={selectedHex}
             onColorPick={(hex) => onSelectColor(hex)}
-            showColorDots={showDots}
+            showColorDots={scope === "global" && showDots}
             onDotTap={(hex) => onSelectColor(hex)}
             hideEditPill={hideChromeWithPalette}
             canvasRef={canvasRef}
@@ -261,9 +300,9 @@ export default function MobileStudio({
             onRenderComplete={onRenderComplete}
             textureEnabled={textureEnabled}
             onToggleTexture={onToggleTexture}
-            mode="global"
+            mode={mode}
             onToggleMode={() => {}}
-            selectedFillYarn={null}
+            selectedFillYarn={scope === "regional" ? selectedFillYarn : null}
             onRegionFillDelta={onRegionFillDelta}
             onRegionUndoDelta={onRegionUndoDelta}
             onRegionClear={onRegionClear}
@@ -278,9 +317,15 @@ export default function MobileStudio({
             screens; shows icons only on very short screens. */}
         {!hideChromeWithPalette && (
         <div className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-0.5 p-1 rounded-[14px] bg-cb-surface-raised shadow-[0px_2px_12px_0px_#301a1f14]">
-          <RailItem label="Colors" active={showDots} onTap={toggleColors} icon={<PaletteIcon />} compact={compactRail} />
-          <RailItem label="Texture" active={activeTool === "texture"} onTap={() => handleToolTap("texture")} icon={<TextureIcon />} compact={compactRail} />
-          <RailItem label="Knots" active={activeTool === "knots"} onTap={() => handleToolTap("knots")} icon={<KnotsIcon />} compact={compactRail} />
+          <RailItem label="Colors" active={scope === "regional" ? regionalOpen : showDots} onTap={toggleColors} icon={<PaletteIcon />} compact={compactRail} />
+          {scope === "regional" ? (
+            <RailItem label="Guides" active={activeTool === "guides"} onTap={() => handleToolTap("guides")} icon={<GuidesIcon />} compact={compactRail} />
+          ) : (
+            <>
+              <RailItem label="Texture" active={activeTool === "texture"} onTap={() => handleToolTap("texture")} icon={<TextureIcon />} compact={compactRail} />
+              <RailItem label="Knots" active={activeTool === "knots"} onTap={() => handleToolTap("knots")} icon={<KnotsIcon />} compact={compactRail} />
+            </>
+          )}
           <RailItem label="History" active={activeTool === "history"} onTap={() => handleToolTap("history")} icon={<HistoryIcon />} compact={compactRail} />
           <div className="h-px w-8 my-0.5 bg-cb-border-default" />
           <RailItem label="Ask AI" active={activeTool === "askai"} onTap={() => handleToolTap("askai")} icon={<SparkleIcon />} compact={compactRail} />
@@ -315,6 +360,21 @@ export default function MobileStudio({
           currentYarn={colorMap[selectedHex] ?? lookupRegionYarn(selectedHex) ?? null}
           onApply={onYarnPick}
           onClose={onPickerClose}
+          tierInfo={tierInfo}
+          yarnLibraryName={yarnLibraryName}
+          initialLibrary={initialLibrary}
+          oneRow={oneRowYarns}
+        />
+      )}
+
+      {/* ── Regional fill-colour palette (persistent while painting) ── */}
+      {scope === "regional" && regionalOpen && (
+        <RegionalSheet
+          open
+          yarns={yarns}
+          selectedFillYarn={selectedFillYarn}
+          onSelectFill={onYarnPick}
+          onClose={() => setRegionalOpen(false)}
           tierInfo={tierInfo}
           yarnLibraryName={yarnLibraryName}
           initialLibrary={initialLibrary}
@@ -455,6 +515,14 @@ function TextureIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="size-full">
       <path strokeLinecap="round" strokeLinejoin="round" d="M2 7c2.5-2 4.5-2 7 0s4.5 2 7 0 4.5-2 6-1M2 12c2.5-2 4.5-2 7 0s4.5 2 7 0 4.5-2 6-1M2 17c2.5-2 4.5-2 7 0s4.5 2 7 0 4.5-2 6-1" />
+    </svg>
+  );
+}
+function GuidesIcon() {
+  // Dashed region outline — matches the Figma "Guides" (region outlines) tool.
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" strokeDasharray="3 2.5" className="size-full">
+      <rect x="3.5" y="3.5" width="17" height="17" rx="2" />
     </svg>
   );
 }

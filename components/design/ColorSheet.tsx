@@ -12,7 +12,7 @@ import type { PaletteEntry, TierInfo, YarnOption } from "@/types";
 // "Use this color"; Cancel / X / backdrop return to the rug unchanged.
 
 /** Append Supabase image-transform params to get a small thumbnail. */
-function swatchThumbUrl(url: string): string {
+export function swatchThumbUrl(url: string): string {
   const sep = url.includes("?") ? "&" : "?";
   return `${url}${sep}width=96&height=96&resize=contain`;
 }
@@ -40,7 +40,7 @@ const NAMED_COLOURS: Array<[string, string]> = [
   ["Plum", "#5a3a55"], ["Black", "#111111"], ["White", "#fbfbfb"],
 ];
 
-function colourName(hex: string): string {
+export function colourName(hex: string): string {
   const [r, g, b] = hexToRgb(hex);
   let best = "Colour";
   let bestD = Infinity;
