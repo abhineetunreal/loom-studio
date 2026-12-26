@@ -23,6 +23,8 @@ type Props = {
   header?: React.ReactNode;
   /** Sticky footer, pinned above the safe area (e.g. Cancel / Use this color). */
   footer?: React.ReactNode;
+  /** Draw a hairline divider above the footer. Default true. */
+  footerBorder?: boolean;
   /** Dim + tap-to-close backdrop. Default true. */
   backdrop?: boolean;
   /** When true the area above the sheet stays interactive (the backdrop no
@@ -39,7 +41,7 @@ function snapHeight(snap: SheetSnap, vh: number): number {
   switch (snap) {
     case "peek": return Math.min(180, vh * 0.28);
     // Content-sized for ~2 swatch rows (matches the Figma "Palette opens" sheet).
-    case "compact": return Math.min(392, vh * 0.62);
+    case "compact": return Math.min(352, vh * 0.56);
     case "half": return vh * 0.56;
     case "full": return vh * 0.92;
   }
@@ -60,6 +62,7 @@ export default function BottomSheet({
   footer,
   backdrop = true,
   interactBehind = false,
+  footerBorder = true,
   children,
   contentClassName,
 }: Props) {
@@ -189,7 +192,7 @@ export default function BottomSheet({
 
         {/* Sticky footer (above the safe area) */}
         {footer && (
-          <div className="shrink-0 px-5 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] border-t border-cb-border-default/60 bg-cb-surface">
+          <div className={`shrink-0 px-5 pt-2.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] bg-cb-surface ${footerBorder ? "border-t border-cb-border-default/60" : ""}`}>
             {footer}
           </div>
         )}

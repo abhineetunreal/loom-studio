@@ -164,27 +164,33 @@ export default function ColorSheet({
       snapPoints={["compact", "full"]}
       initialSnap="compact"
       interactBehind
+      footerBorder={false}
       header={header}
       footer={footer}
     >
-      {/* Yarn source — "Pick a new color" + library dropdown */}
+      {/* Yarn source — "Pick a new color" + library dropdown (ghost button) */}
       <div className="flex items-center justify-between gap-3 pt-0.5 pb-3">
         <p className="text-[14px] leading-[20px] font-semibold text-cb-primary">Pick a new color</p>
         {libraries.length > 1 ? (
           <div className="relative shrink-0">
+            {/* Visible tight button */}
+            <div className="flex items-center gap-1.5 h-9 px-3.5 rounded-lg text-[13px] font-semibold text-cb-primary">
+              <span className="whitespace-nowrap">{library}</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="size-4 shrink-0">
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </div>
+            {/* Transparent native select on top drives the actual choice */}
             <select
               value={library}
               onChange={(e) => setLibrary(e.target.value)}
               aria-label="Yarn library"
-              className="appearance-none text-[13px] font-semibold text-cb-primary h-9 pl-3.5 pr-8 rounded-lg hover:bg-cb-page focus:outline-none focus:ring-2 focus:ring-cb-border-strong"
+              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
             >
               {libraries.map((lib) => (
                 <option key={lib} value={lib}>{lib}</option>
               ))}
             </select>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 size-4 text-cb-primary">
-              <path d="M6 9l6 6 6-6" />
-            </svg>
           </div>
         ) : (
           <span className="shrink-0 text-[13px] font-semibold text-cb-secondary pr-1">{library || yarnLibraryName}</span>
