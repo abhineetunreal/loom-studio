@@ -542,13 +542,6 @@ export default function CanvasZone({
 
       {/* Canvas area */}
       <div ref={canvasAreaRef} className="flex-1 relative overflow-hidden">
-        {/* TEMP DEBUG — mobile sizing readout (remove after diagnosis) */}
-        {layout === "mobile" && (
-          <div className="absolute top-0 left-0 z-[60] bg-black/75 text-white text-[9px] leading-tight px-1 py-0.5 pointer-events-none font-mono whitespace-pre">
-            {`dw${design.width} dh${design.height} ar${(design.width / design.height).toFixed(2)}
-z${Math.round(zoneW)}x${Math.round(zoneH)} f${Math.round(fitW)}x${Math.round(fitH)} zm${zoom.toFixed(2)}`}
-          </div>
-        )}
         {zoneW > 0 && (
           <>
             {/* Canvas wrapper: absolutely positioned, centered + panned */}

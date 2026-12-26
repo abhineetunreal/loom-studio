@@ -1091,7 +1091,13 @@ const RecolorCanvas = forwardRef<RecolorCanvasHandle, Props>(function RecolorCan
   }
 
   return (
-    <div className="relative">
+    // w-full h-full is load-bearing: the parent (CanvasZone's canvas wrapper) is
+    // sized explicitly to the object-contain fit (fitW×fitH). Without an explicit
+    // height here, the canvas's `h-full` resolves against this div's auto height,
+    // which collapses to the canvas's own intrinsic (buffer) height — so a single
+    // short transient buffer read on a slow load locks the canvas into a shrunk,
+    // self-reinforcing size. Filling the parent pins the display box to the fit.
+    <div className="relative w-full h-full">
       <canvas
         ref={canvasRef}
         onClick={handleClick}
