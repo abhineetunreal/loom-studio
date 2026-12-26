@@ -1251,16 +1251,13 @@ const RecolorCanvas = forwardRef<RecolorCanvasHandle, Props>(function RecolorCan
 
     const img = octx.createImageData(width, height);
     const d = img.data;
-    // Translucent fill over the whole region.
-    for (const idx of set) {
-      const p = idx * 4;
-      d[p] = 48; d[p + 1] = 27; d[p + 2] = 31; d[p + 3] = 60; // cb-primary @ ~24%
-    }
-    // Darker, thicker edge so the selection reads clearly after downscaling.
+    // Outline only (no interior tint) — so when a colour is previewed on the
+    // region, the colour shows cleanly with a crisp edge around it, matching the
+    // Figma frames. A thick dark edge survives the downscale to the display size.
     const stamp = (ix: number, iy: number) => {
       if (ix < 0 || iy < 0 || ix >= width || iy >= height) return;
       const p = (iy * width + ix) * 4;
-      d[p] = 48; d[p + 1] = 27; d[p + 2] = 31; d[p + 3] = 235;
+      d[p] = 48; d[p + 1] = 27; d[p + 2] = 31; d[p + 3] = 255;
     };
     for (const idx of set) {
       const x = idx % width;
@@ -1270,8 +1267,10 @@ const RecolorCanvas = forwardRef<RecolorCanvasHandle, Props>(function RecolorCan
       const u = y > 0 && set.has(idx - width);
       const dn = y < height - 1 && set.has(idx + width);
       if (!(l && r && u && dn)) {
-        stamp(x, y);
-        stamp(x - 1, y); stamp(x + 1, y); stamp(x, y - 1); stamp(x, y + 1);
+        // 3×3 stamp for a ~2px line that stays visible when scaled down.
+        for (let ddy = -1; ddy <= 1; ddy++) {
+          for (let ddx = -1; ddx <= 1; ddx++) stamp(x + ddx, y + ddy);
+        }
       }
     }
     octx.putImageData(img, 0, 0);
