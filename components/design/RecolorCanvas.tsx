@@ -780,9 +780,12 @@ const RecolorCanvas = forwardRef<RecolorCanvasHandle, Props>(function RecolorCan
       const dpr = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
       const canvasW = rect.width > 0 ? Math.round(rect.width * dpr) : width;
       const canvasH = rect.height > 0 ? Math.round(rect.height * dpr) : height;
-      // Only resize when dimensions actually change — resizing clears the canvas buffer.
-      if (canvas.width !== canvasW) canvas.width = canvasW;
-      if (canvas.height !== canvasH) canvas.height = canvasH;
+      // NOTE: do NOT resize the canvas buffer here. Resizing clears it, and the
+      // worker (fast) path draws asynchronously — clearing now would leave the
+      // canvas blank until the worker result lands, and blank *indefinitely* if a
+      // rapid resize (a phone's address bar on scroll) supersedes that result.
+      // The worker result handler resizes + blits atomically; the synchronous
+      // paths below size the buffer right before they draw into it.
 
       const lookup = buildColorLookup(colorMap);
       const overrideLayer = overrideLayerRef.current;
@@ -815,6 +818,11 @@ const RecolorCanvas = forwardRef<RecolorCanvasHandle, Props>(function RecolorCan
         });
         return; // result is drawn by the worker result-handler effect
       }
+
+      // Synchronous paths below draw straight to the visible canvas, so size the
+      // buffer now. This clears it, but we repaint in the same tick — no blank.
+      if (canvas.width !== canvasW) canvas.width = canvasW;
+      if (canvas.height !== canvasH) canvas.height = canvasH;
 
       // ── Phase 1: flat recolor at native resolution ─────────────────────────
       const flatData = applyRecolor(
