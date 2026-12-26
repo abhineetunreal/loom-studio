@@ -31,7 +31,10 @@ import SaveToBoard, { type SavePayload } from "./SaveToBoard";
 import SharePopover from "./SharePopover";
 import CompareView from "./CompareView";
 import PaletteModal from "./PaletteModal";
-import { ThreeDView, RoomView } from "./RugViews";
+import { ThreeDView } from "./RugViews";
+import { RoomView, type RugPlacement } from "./RoomView";
+import { SwatchRow, RoomColours, YourRugCard, SavedRooms } from "./RoomPanel";
+import { readCurrentRoom, readSavedRooms, setCurrentRoom, removeSavedRoom, prepareRoomFile, sampleRoomColours, type SavedRoom, type RoomColour } from "./roomPhotos";
 import { renderPreview } from "./useDesignPixels";
 import { useDesignPixels } from "./useDesignPixels";
 import * as I from "./icons";
@@ -204,6 +207,35 @@ export default function DesktopWorkspace({
   const [fills, setFills] = useState<RegionFillDelta[]>([]);
   const [regionNote, setRegionNote] = useState<string | null>(null);
 
+  // In my room: photo kept on the device, rug placement, colours found in the photo.
+  const [roomPhoto, setRoomPhoto] = useState<string | null>(null);
+  const [savedRooms, setSavedRooms] = useState<SavedRoom[]>([]);
+  const [placement, setPlacement] = useState<RugPlacement | null>(null);
+  const [roomPins, setRoomPins] = useState<RoomColour[]>([]);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const cur = readCurrentRoom();
+      setRoomPhoto(cur);
+      setSavedRooms(readSavedRooms());
+      if (cur) sampleRoomColours(cur).then(setRoomPins);
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
+
+  const applyRoom = (full: string, thumb: string) => {
+    setSavedRooms(setCurrentRoom(full, thumb));
+    setRoomPhoto(full);
+    setPlacement(null);
+    setRoomPins([]);
+    sampleRoomColours(full).then(setRoomPins);
+  };
+  const chooseRoomFile = async (f: File | undefined) => {
+    if (!f) return;
+    const prepared = await prepareRoomFile(f);
+    if (prepared) applyRoom(prepared.full, prepared.thumb);
+  };
+
   // Palette rows: real colours, sorted by coverage (biggest area first).
   const rows = useMemo(
     () =>
@@ -244,6 +276,13 @@ export default function DesktopWorkspace({
     const inLib = yarns.filter((y) => y.library === yarnLibraryName);
     return inLib.length > 0 ? inLib : yarns;
   }, [yarns, yarnLibraryName]);
+
+  const nearestYarn = (hex: string): YarnOption | null => {
+    const t = hexToLab(hex);
+    let best: YarnOption | null = null, bestD = Infinity;
+    for (const y of libraryYarns) { const d = deltaE(t, hexToLab(y.hex)); if (d < bestD) { bestD = d; best = y; } }
+    return best;
+  };
 
   const applyYarn = (hex: string, yarn: YarnOption) => {
     if (locked.has(hex)) return;
@@ -596,7 +635,13 @@ export default function DesktopWorkspace({
             {view === "3d"
               ? "A perspective view of your rug as it is right now — drag to turn it"
               : view === "room"
-              ? "Your rug placed on a photo of your room — drag it into place"
+              ? !roomPhoto
+                ? "Upload a picture of your space to visualise."
+                : !placement
+                ? "Drag your rug from the panel and drop it on the floor."
+                : roomPins.length
+                ? "Your rug is in place. Pick a colour from your room to try it on the rug."
+                : "Your rug is in the room. Drag it to move it, or pull a corner to resize."
               : mode === "auto"
               ? "Generate colour combinations for your carpet"
               : mode === "ask"
@@ -638,7 +683,17 @@ export default function DesktopWorkspace({
                 hex={ready ? highlightHex : null}
               />
               {view === "3d" && <ThreeDView snapshot={snapshot} aspect={design.width / design.height} />}
-              {view === "room" && <RoomView snapshot={snapshot} aspect={design.width / design.height} />}
+              {view === "room" && (
+                <RoomView
+                  snapshot={snapshot}
+                  aspect={design.width / design.height}
+                  photo={roomPhoto}
+                  placement={placement}
+                  onPlacement={setPlacement}
+                  pins={placement ? roomPins : []}
+                  onChooseFile={chooseRoomFile}
+                />
+              )}
               {!ready && (
                 <div className="absolute inset-0 flex items-center justify-center text-cb-secondary text-sm">
                   Loading…
@@ -830,7 +885,40 @@ export default function DesktopWorkspace({
               </>
             )}
 
-            {panelTab === "global" && (<>
+            {panelTab === "global" && view === "room" && (<>
+            {roomPhoto && !placement ? (
+              <YourRugCard
+                designName={design.name}
+                preview={smallPixels ? renderPreview(smallPixels, colorMap) : null}
+                colours={rows.slice(0, 6).map((r) => swatchHex(r.hex))}
+                onPlace={() => setPlacement({ x: 0.5, y: 0.74, w: 0.62 })}
+              />
+            ) : (<>
+              <div className="flex flex-col gap-0.5 shrink-0">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-semibold text-cb-primary">Colours in this rug</p>
+                  <p className="text-xs text-cb-secondary">{rows.length}</p>
+                </div>
+                <p className="text-[13px] text-cb-secondary">Tap a colour to find it on the rug. Lock any you want to keep.</p>
+              </div>
+              <SwatchRow
+                rows={rows.map((r) => ({ hex: r.hex, name: colorMap[r.hex]?.name ?? rowName(r.hex) }))}
+                swatchHex={swatchHex}
+                selected={selectedHex}
+                locked={locked}
+                onSelect={selectRow}
+              />
+              {placement && (
+                <RoomColours
+                  pins={roomPins}
+                  targetName={selectedHex && !locked.has(selectedHex) ? (colorMap[selectedHex]?.name ?? rowName(selectedHex)) : null}
+                  onPick={(hex) => { if (!selectedHex) return; const y = nearestYarn(hex); if (y) applyYarn(selectedHex, y); }}
+                />
+              )}
+            </>)}
+            </>)}
+
+            {panelTab === "global" && view !== "room" && (<>
 
             {/* Colours in this rug */}
             <div className="flex flex-col gap-0.5 shrink-0">
@@ -972,6 +1060,15 @@ export default function DesktopWorkspace({
                 />
               </div>
             </div>
+
+            {view === "room" && (
+              <SavedRooms
+                rooms={savedRooms}
+                currentFull={roomPhoto}
+                onPick={(r) => applyRoom(r.full, r.thumb)}
+                onRemove={(id) => setSavedRooms(removeSavedRoom(id))}
+              />
+            )}
           </div>
           )}
 
