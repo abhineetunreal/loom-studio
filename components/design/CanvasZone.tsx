@@ -450,9 +450,10 @@ export default function CanvasZone({
       // It's a tap — dispatch to the correct handler based on mode
       if (mode === "region") {
         canvasRef.current?.regionFillAt(e.clientX, e.clientY);
-      } else if (!showColorDots) {
-        // Dots mode: only the colour dots open the picker, so a bare tap on the
-        // rug does nothing (it still pans when zoomed in, via handlePointerMove).
+      } else if (layout !== "mobile") {
+        // Mobile recolours only via the colour dots, so a bare tap on the rug
+        // never picks a colour (it still pans when zoomed in). Desktop keeps the
+        // tap-to-pick behaviour that drives its popover.
         canvasRef.current?.pickColorAt(e.clientX, e.clientY);
       }
     }
@@ -612,7 +613,9 @@ export default function CanvasZone({
                 sharpenStrength={dSharpenStrength}
                 onRenderComplete={() => {
                   setIsLoading(false);
-                  if (showColorDots) {
+                  // Compute anchors once on mobile (even before the dots are
+                  // toggled on) so they're ready the moment Colors is tapped.
+                  if (layout === "mobile") {
                     setDotAnchors((prev) => prev.length ? prev : (canvasRef.current?.getRegionAnchors() ?? []));
                   }
                   onRenderComplete?.();

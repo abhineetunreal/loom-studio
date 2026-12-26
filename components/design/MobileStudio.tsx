@@ -96,6 +96,9 @@ export default function MobileStudio({
 }: Props) {
   const [activeTool, setActiveTool] = useState<ToolId>("colors");
   const [scope, setScope] = useState<"global" | "regional">("global");
+  // The colour dots are off until the user taps Colors; tapping it again hides
+  // them (and closes any open picker).
+  const [showDots, setShowDots] = useState(false);
   // A single "coming soon" sheet stands in for not-yet-built panels (PR2+).
   const [stub, setStub] = useState<{ title: string; note: string } | null>(null);
 
@@ -106,9 +109,18 @@ export default function MobileStudio({
     setStub({ title, note });
   }
 
+  function toggleColors() {
+    setActiveTool("colors");
+    setShowDots((v) => {
+      const next = !v;
+      if (!next) onPickerClose(); // hiding the palette also closes any open picker
+      return next;
+    });
+  }
+
   function handleToolTap(tool: ToolId) {
     setActiveTool(tool);
-    if (tool === "colors") return; // Colours is the live tool — tap the rug.
+    if (tool === "colors") return; // handled by toggleColors
     if (tool === "texture") openStub("Texture", "Wool texture controls are coming to mobile soon.");
     if (tool === "knots") openStub("Knots", "Knot-level detail view is coming to mobile soon.");
     if (tool === "history") openStub("History", "Version history is coming to mobile soon.");
@@ -202,9 +214,11 @@ export default function MobileStudio({
         {/* Hint */}
         {!colorwayLoading && (
           <p className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-20 w-[min(88%,328px)] text-center text-[13px] font-medium text-cb-secondary">
-            {hasChanges
-              ? "Tap a dot to change that colour everywhere on the rug"
-              : "Tap a dot to recolour that colour"}
+            {!showDots
+              ? "Tap Colors to see this rug's colours"
+              : hasChanges
+                ? "Tap a dot to change that colour everywhere on the rug"
+                : "Tap a dot to recolour that colour"}
           </p>
         )}
 
@@ -216,7 +230,7 @@ export default function MobileStudio({
             colorMap={colorMap}
             selectedHex={selectedHex}
             onColorPick={(hex) => onSelectColor(hex)}
-            showColorDots
+            showColorDots={showDots}
             onDotTap={(hex) => onSelectColor(hex)}
             canvasRef={canvasRef}
             onUndo={onUndo}
@@ -246,7 +260,7 @@ export default function MobileStudio({
 
         {/* Right tool rail (overlay) */}
         <div className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-0.5 p-1 rounded-[14px] bg-cb-surface-raised shadow-[0px_2px_12px_0px_#301a1f14]">
-          <RailItem label="Colors" active={activeTool === "colors"} onTap={() => handleToolTap("colors")} icon={<PaletteIcon />} />
+          <RailItem label="Colors" active={showDots} onTap={toggleColors} icon={<PaletteIcon />} />
           <RailItem label="Texture" active={activeTool === "texture"} onTap={() => handleToolTap("texture")} icon={<TextureIcon />} />
           <RailItem label="Knots" active={activeTool === "knots"} onTap={() => handleToolTap("knots")} icon={<KnotsIcon />} />
           <RailItem label="History" active={activeTool === "history"} onTap={() => handleToolTap("history")} icon={<HistoryIcon />} />
