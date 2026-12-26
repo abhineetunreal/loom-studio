@@ -34,6 +34,7 @@ import PaletteModal from "./PaletteModal";
 import { ThreeDView } from "./RugViews";
 import { RoomView, type RugPlacement } from "./RoomView";
 import { SwatchRow, RoomColours, YourRugCard, SavedRooms } from "./RoomPanel";
+import { RegionalPanel, type PickedRegion } from "./RegionalPanel";
 import { readCurrentRoom, readSavedRooms, setCurrentRoom, removeSavedRoom, prepareRoomFile, sampleRoomColours, type SavedRoom, type RoomColour } from "./roomPhotos";
 import { renderPreview } from "./useDesignPixels";
 import { useDesignPixels } from "./useDesignPixels";
@@ -206,6 +207,10 @@ export default function DesktopWorkspace({
   const [fillYarn, setFillYarn] = useState<YarnOption | null>(null);
   const [fills, setFills] = useState<RegionFillDelta[]>([]);
   const [regionNote, setRegionNote] = useState<string | null>(null);
+  // Region picked before a colour (Figma 199:31573): seed point kept until a yarn is chosen.
+  const [pickedRegion, setPickedRegion] = useState<(PickedRegion & { x: number; y: number }) | null>(null);
+  const [hoverRegion, setHoverRegion] = useState<{ hex: string; x: number; y: number } | null>(null);
+  const [fillToast, setFillToast] = useState<string | null>(null);
 
   // In my room: photo kept on the device, rug placement, colours found in the photo.
   const [roomPhoto, setRoomPhoto] = useState<string | null>(null);
@@ -335,7 +340,50 @@ export default function DesktopWorkspace({
     setSelectedHex(null);
     setHighlightHex(null);
     setRegionNote(null);
-    if (tab === "regional" && !fillYarn && libraryYarns.length) setFillYarn(libraryYarns[0]);
+    setPickedRegion(null);
+    setHoverRegion(null);
+  };
+
+  /** Design-pixel coordinates + the colour under a pointer event on the rug box. */
+  const rugPoint = (e: React.PointerEvent | React.MouseEvent) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+    if (fx < 0 || fy < 0 || fx >= 1 || fy >= 1 || !smallPixels) return null;
+    const sx = Math.floor(fx * smallPixels.width), sy = Math.floor(fy * smallPixels.height);
+    const i = (sy * smallPixels.width + sx) * 4;
+    if (smallPixels.data[i + 3] < 200) return null;
+    const hex = "#" + [0, 1, 2].map((k) => smallPixels.data[i + k].toString(16).padStart(2, "0")).join("");
+    if (!rows.some((row) => row.hex === hex)) return null;
+    return { hex, x: Math.floor(fx * design.width), y: Math.floor(fy * design.height), cx: e.clientX - r.left, cy: e.clientY - r.top, sx, sy };
+  };
+
+  /** 36px crop of the design around a point, for the region slot. */
+  const regionThumb = (sx: number, sy: number) => {
+    if (!smallPixels) return null;
+    const size = 18, c = document.createElement("canvas"); c.width = c.height = size * 2;
+    const ctx = c.getContext("2d"); if (!ctx) return null;
+    const src = document.createElement("canvas"); src.width = smallPixels.width; src.height = smallPixels.height;
+    src.getContext("2d")?.putImageData(new ImageData(new Uint8ClampedArray(smallPixels.data), smallPixels.width, smallPixels.height), 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(src, sx - size / 2, sy - size / 2, size, size, 0, 0, size * 2, size * 2);
+    return c.toDataURL();
+  };
+
+  const onRugClickCapture = (e: React.MouseEvent) => {
+    if (panelTab !== "regional" || view !== "top" || fillYarn) return;
+    const p = rugPoint(e);
+    if (!p) return;
+    if (locked.has(p.hex)) { setRegionNote(`${rowName(p.hex)} is locked — unlock it to fill that area.`); return; }
+    setRegionNote(null);
+    setPickedRegion({ hex: p.hex, name: `${rowName(p.hex)} area`, thumb: regionThumb(p.sx, p.sy), x: p.x, y: p.y });
+  };
+
+  const pickFillYarn = (y: YarnOption | null) => {
+    setFillYarn(y);
+    if (y && pickedRegion) {
+      canvasRef.current?.replayRegionFill(pickedRegion.x, pickedRegion.y, y);
+      setPickedRegion(null);
+    }
   };
 
   const onRegionFill = (d: RegionFillDelta) => {
@@ -347,7 +395,14 @@ export default function DesktopWorkspace({
     }
     setRegionNote(null);
     setFills((f) => [...f, d]);
+    setFillToast(`${rowName(d.originalHex)} area is now ${d.yarn.code}`);
   };
+
+  useEffect(() => {
+    if (!fillToast) return;
+    const t = setTimeout(() => setFillToast(null), 4000);
+    return () => clearTimeout(t);
+  }, [fillToast]);
 
   const undoLastFill = () => {
     if (canvasRef.current?.undoRegionFill()) setFills((f) => f.slice(0, -1));
@@ -361,7 +416,6 @@ export default function DesktopWorkspace({
   const handleUndo = () => (panelTab === "regional" && fills.length ? undoLastFill() : dispatch({ type: "undo" }));
   const handleReset = () => { dispatch({ type: "reset" }); clearFills(); };
 
-  const pxTotal = design.width * design.height;
   const smallPixels = useDesignPixels(imageUrl, design.width, design.height);
 
   const yarnById = useMemo(() => new Map(yarns.map((y) => [y.id, y])), [yarns]);
@@ -648,8 +702,10 @@ export default function DesktopWorkspace({
               ? "Describe a mood, a room or a photo — Ask Ai proposes a scheme you can apply"
               : panelTab === "regional"
               ? fillYarn
-                ? <>Click any area of the rug to fill just that area with <span className="font-semibold text-cb-primary">{fillYarn.name}</span></>
-                : "Pick a yarn on the right, then click an area of the rug"
+                ? <>Your brush is loaded with <span className="font-semibold text-cb-primary">{fillYarn.code}</span>. Click a region to fill it.</>
+                : pickedRegion
+                ? <>Now pick a colour for the <span className="font-semibold text-cb-primary">{pickedRegion.name}</span>.</>
+                : "Click a region on the rug, or pick a colour first."
               : "Pick a colour to change it wherever it appears across the whole carpet"}
           </p>
 
@@ -658,6 +714,9 @@ export default function DesktopWorkspace({
             <div
               className="relative [&>div:first-child]:absolute [&>div:first-child]:inset-0"
               style={rugBox ? { width: rugBox.w, height: rugBox.h } : { height: "100%", aspectRatio: `${design.width} / ${design.height}`, maxWidth: "100%" }}
+              onClickCapture={onRugClickCapture}
+              onPointerMove={(e) => { if (panelTab === "regional" && view === "top") { const p = rugPoint(e); setHoverRegion(p ? { hex: p.hex, x: p.cx, y: p.cy } : null); } }}
+              onPointerLeave={() => setHoverRegion(null)}
             >
               <RecolorCanvas
                 ref={canvasRef}
@@ -699,7 +758,26 @@ export default function DesktopWorkspace({
                   Loading…
                 </div>
               )}
+              {/* Region tooltip (199:31572) */}
+              {panelTab === "regional" && view === "top" && hoverRegion && (
+                <div
+                  className="absolute z-20 pointer-events-none bg-cb-action text-white rounded-lg px-3 py-2 shadow-card whitespace-nowrap"
+                  style={{ left: hoverRegion.x + 18, top: hoverRegion.y + 18 }}
+                >
+                  <p className="text-[13px] leading-[18px] font-semibold">{rowName(hoverRegion.hex)} area</p>
+                  <p className="text-xs leading-4 text-white/80">
+                    {locked.has(hoverRegion.hex) ? "Locked" : fillYarn ? `Click to fill with ${fillYarn.code}` : "Click to select, or pick a colour"}
+                  </p>
+                </div>
+              )}
             </div>
+            {/* Fill toast (199:31589) */}
+            {fillToast && (
+              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 bg-cb-action text-white rounded-lg h-11 pl-4 pr-3 flex items-center gap-3 shadow-card">
+                <span className="text-[13px] font-medium">{fillToast}</span>
+                <button onClick={() => { undoLastFill(); setFillToast(null); }} className="text-[13px] font-semibold text-[#e8c9a8] hover:underline">Undo</button>
+              </div>
+            )}
           </div>
 
           {/* Controls · 48 each · two rows 12 apart; one row on short windows that are ≥1280 wide */}
@@ -816,73 +894,19 @@ export default function DesktopWorkspace({
             </div>
 
             {panelTab === "regional" && (
-              <>
-                <div className="flex flex-col gap-0.5 shrink-0">
-                  <p className="text-sm font-semibold text-cb-primary">Fill one area at a time</p>
-                  <p className="text-[13px] text-cb-secondary">
-                    Choose a yarn, then click an area on the rug. Only that connected area changes — the same colour elsewhere stays.
-                  </p>
-                </div>
-
-                <div className="shrink-0 rounded-xl border border-cb-border-default bg-white p-3">
-                  <div className="flex items-center gap-2 mb-2">
-                    {fillYarn && (
-                      <span className="size-6 rounded-full border border-cb-border-default" style={{ backgroundColor: fillYarn.hex }} />
-                    )}
-                    <p className="text-[13px] font-semibold flex-1 truncate">
-                      {fillYarn ? <>{fillYarn.name} <span className="text-cb-secondary font-normal">· {fillYarn.code}</span></> : "Pick a yarn"}
-                    </p>
-                  </div>
-                  <div className="grid grid-cols-6 gap-1.5 max-h-40 overflow-y-auto">
-                    {libraryYarns.map((y) => (
-                      <button
-                        key={y.id}
-                        title={`${y.name} · ${y.code}`}
-                        onClick={() => setFillYarn(y)}
-                        className={`aspect-square rounded-md border ${
-                          fillYarn?.id === y.id ? "border-cb-primary ring-2 ring-cb-primary" : "border-cb-border-default"
-                        }`}
-                        style={{ backgroundColor: y.hex }}
-                      />
-                    ))}
-                  </div>
-                </div>
-
-                {regionNote && (
-                  <p className="text-xs text-cb-clay flex items-center gap-1.5 shrink-0"><I.Lock width={12} height={12} /> {regionNote}</p>
-                )}
-
-                <div className="shrink-0">
-                  <div className="flex items-center justify-between mb-1">
-                    <p className="text-sm font-semibold text-cb-primary">Areas filled</p>
-                    <p className="text-xs text-cb-secondary">{fills.length}</p>
-                  </div>
-                  {fills.length === 0 ? (
-                    <p className="text-[13px] text-cb-secondary">None yet.</p>
-                  ) : (
-                    <div className="flex flex-col gap-0.5">
-                      {[...fills].reverse().map((f, i) => (
-                        <div key={fills.length - i} className="flex items-center gap-3 h-10 pl-2.5 pr-2 rounded-[10px]">
-                          <span className="flex -space-x-1.5">
-                            <span className="size-5 rounded-full border border-white" style={{ backgroundColor: f.originalHex }} />
-                            <span className="size-5 rounded-full border border-white" style={{ backgroundColor: f.yarn.hex }} />
-                          </span>
-                          <p className="flex-1 min-w-0 text-[13px] truncate">
-                            <span className="text-cb-secondary">{rowName(f.originalHex)} →</span> <span className="font-semibold">{f.yarn.name}</span>
-                          </p>
-                          <span className="text-xs text-cb-secondary">{Math.max(0.1, (f.pixelCount / pxTotal) * 100).toFixed(1)}%</span>
-                        </div>
-                      ))}
-                      <div className="flex gap-2 pt-1">
-                        <button onClick={undoLastFill} className="text-xs font-semibold text-cb-primary hover:underline">Undo last</button>
-                        <button onClick={clearFills} className="text-xs text-cb-secondary hover:text-cb-primary">Clear all areas</button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                <div className="h-px bg-cb-border-default shrink-0" />
-              </>
+              <RegionalPanel
+                rows={rows.map((r) => ({ hex: r.hex, name: rowName(r.hex), current: swatchHex(r.hex) }))}
+                yarns={yarns}
+                fillYarn={fillYarn}
+                onFillYarn={pickFillYarn}
+                region={pickedRegion}
+                onClearRegion={() => setPickedRegion(null)}
+                yarnForRow={(hex) => colorMap[hex] ?? nearestYarn(hex)}
+                note={regionNote}
+                fillsCount={fills.length}
+                onUndoLast={undoLastFill}
+                onClearAll={clearFills}
+              />
             )}
 
             {panelTab === "global" && view === "room" && (<>
@@ -994,7 +1018,8 @@ export default function DesktopWorkspace({
             <div className="h-px bg-cb-border-default shrink-0" />
             </>)}
 
-            {/* Rug settings */}
+            {/* Rug settings · not shown in Regional Select (199:31174 fills the panel) */}
+            {!(mode === "manual" && panelTab === "regional") && (<>
             <SettingRow title="Texture" sub="Show the woven yarn">
               <Switch on={textureOn} onToggle={() => setTextureOn((v) => !v)} />
             </SettingRow>
@@ -1060,6 +1085,8 @@ export default function DesktopWorkspace({
                 />
               </div>
             </div>
+
+            </>)}
 
             {view === "room" && (
               <SavedRooms
