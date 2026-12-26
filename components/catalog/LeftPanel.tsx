@@ -38,6 +38,15 @@ export default function LeftPanel({
   const pathname = usePathname();
 
   const [activeTab, setActiveTab] = useState<Tab>("designs");
+
+  // Deep link: ?tab=favorites|visualizations|uploads opens the panel on that tab
+  // (used by the host site's "Saved designs" menu item).
+  useEffect(() => {
+    try {
+      const t = new URLSearchParams(window.location.search).get("tab");
+      if (t === "favorites" || t === "visualizations" || t === "uploads") setActiveTab(t);
+    } catch {}
+  }, []);
   const [search, setSearch] = useState("");
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(() => {
     const all = new Set<string>();
