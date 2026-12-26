@@ -2,7 +2,7 @@
 
 import { useRef, useState, useEffect, useCallback } from "react";
 import SignInLink from "@/components/SignInLink";
-import RecolorCanvas, { type RecolorCanvasHandle, type RegionAnchor, type RegionFillDelta, type RegionUndoDelta } from "./RecolorCanvas";
+import RecolorCanvas, { type RecolorCanvasHandle, type RegionAnchor, type RegionFillDelta, type RegionUndoDelta, type RegionSelection } from "./RecolorCanvas";
 import CropOverlay, { type CropRect } from "./CropOverlay";
 import { textureShader } from "@/lib/texture-shader";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
@@ -80,6 +80,8 @@ type Props = {
   showColorDots?: boolean;
   /** Called when a colour dot is tapped (hex of that palette colour). */
   onDotTap?: (hex: string) => void;
+  /** Mobile Regional Select: called with the tapped region (or null) on a tap. */
+  onRegionSelect?: (sel: RegionSelection | null) => void;
   /** Hide the mobile floating edit pill (used when the palette covers it on
    *  short screens, per the Phone developer guide). */
   hideEditPill?: boolean;
@@ -113,6 +115,7 @@ export default function CanvasZone({
   onColorPick,
   showColorDots,
   onDotTap,
+  onRegionSelect,
   hideEditPill,
   canvasRef,
   onUndo,
@@ -455,7 +458,15 @@ export default function CanvasZone({
     if (!isDraggingRef.current) {
       // It's a tap — dispatch to the correct handler based on mode
       if (mode === "region") {
-        canvasRef.current?.regionFillAt(e.clientX, e.clientY);
+        if (layout === "mobile") {
+          // Mobile Regional Select: a tap SELECTS the region (highlight only).
+          // Previewing a colour and committing happen from the palette sheet.
+          const sel = canvasRef.current?.selectRegionAt(e.clientX, e.clientY) ?? null;
+          onRegionSelect?.(sel);
+        } else {
+          // Desktop keeps paint-bucket fill-on-tap.
+          canvasRef.current?.regionFillAt(e.clientX, e.clientY);
+        }
       } else if (layout !== "mobile") {
         // Mobile recolours only via the colour dots, so a bare tap on the rug
         // never picks a colour (it still pans when zoomed in). Desktop keeps the

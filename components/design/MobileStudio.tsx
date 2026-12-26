@@ -5,6 +5,7 @@ import Link from "next/link";
 import CanvasZone from "./CanvasZone";
 import ColorSheet from "./ColorSheet";
 import RegionalSheet from "./RegionalSheet";
+import type { RegionSelection } from "./RecolorCanvas";
 import BottomSheet from "./BottomSheet";
 import type { RecolorCanvasHandle, RegionFillDelta, RegionUndoDelta } from "./RecolorCanvas";
 import type { CropRect } from "./CropOverlay";
@@ -51,8 +52,6 @@ type Props = {
   /** Recolour mode owned by DesignViewer: "global" (whole-colour) or "region" (flood-fill). */
   mode: "global" | "region";
   onSetMode: (m: "global" | "region") => void;
-  /** The yarn armed as the region-fill colour (region mode). */
-  selectedFillYarn: YarnOption | null;
   isCropping?: boolean;
   onToggleCrop?: () => void;
   cropRect?: CropRect | null;
@@ -95,7 +94,6 @@ export default function MobileStudio({
   onRegionClear,
   mode,
   onSetMode,
-  selectedFillYarn,
   isCropping,
   onToggleCrop,
   cropRect,
@@ -113,6 +111,13 @@ export default function MobileStudio({
   const [showDots, setShowDots] = useState(false);
   // Regional: the fill-colour palette (persistent while painting regions).
   const [regionalOpen, setRegionalOpen] = useState(false);
+  // Regional flow state (frames 18-22):
+  //  regionSel  — the region the user tapped (highlighted, not yet recoloured)
+  //  triedYarn  — a yarn previewed on regionSel (uncommitted; Use keeps / Cancel reverts)
+  //  armedYarn  — a colour picked before any region (applied on the next region tap)
+  const [regionSel, setRegionSel] = useState<RegionSelection | null>(null);
+  const [triedYarn, setTriedYarn] = useState<YarnOption | null>(null);
+  const [armedYarn, setArmedYarn] = useState<YarnOption | null>(null);
   // A single "coming soon" sheet stands in for not-yet-built panels (PR2+).
   const [stub, setStub] = useState<{ title: string; note: string } | null>(null);
 
@@ -135,11 +140,24 @@ export default function MobileStudio({
     setStub({ title, note });
   }
 
+  // Revert any uncommitted region preview and drop the current selection.
+  function resetRegional() {
+    if (triedYarn) canvasRef.current?.undoRegionFill();
+    canvasRef.current?.clearRegionSelection();
+    setRegionSel(null);
+    setTriedYarn(null);
+    setArmedYarn(null);
+  }
+
   function toggleColors() {
     setActiveTool("colors");
     if (scope === "regional") {
-      // In regional, Colors toggles the fill-colour palette.
-      setRegionalOpen((v) => !v);
+      // In regional, Colors toggles the fill-colour palette. Closing it abandons
+      // any in-progress (uncommitted) region preview.
+      setRegionalOpen((v) => {
+        if (v) resetRegional();
+        return !v;
+      });
       return;
     }
     setShowDots((v) => {
@@ -147,6 +165,47 @@ export default function MobileStudio({
       if (!next) onPickerClose(); // hiding the palette also closes any open picker
       return next;
     });
+  }
+
+  // ── Regional flow (frames 18-22) ─────────────────────────────────────────
+  function handleRegionSelect(sel: RegionSelection | null) {
+    if (!sel) return; // tapped a transparent / empty spot — ignore
+    // Selecting a new region abandons any uncommitted preview on the old one.
+    if (triedYarn) canvasRef.current?.undoRegionFill();
+    setRegionSel(sel);
+    setRegionalOpen(true); // make sure the palette is up to pick a colour
+    if (armedYarn) {
+      // "Colour first" path: a colour was armed before the region was picked.
+      canvasRef.current?.replayRegionFill(sel.seedX, sel.seedY, armedYarn);
+      setTriedYarn(armedYarn);
+      setArmedYarn(null);
+    } else {
+      setTriedYarn(null);
+    }
+  }
+
+  function handleRegionPickYarn(yarn: YarnOption) {
+    if (regionSel) {
+      if (triedYarn) canvasRef.current?.undoRegionFill(); // swap preview colour
+      canvasRef.current?.replayRegionFill(regionSel.seedX, regionSel.seedY, yarn);
+      setTriedYarn(yarn);
+    } else {
+      // No region selected yet — arm this colour for the next region tap.
+      setArmedYarn(yarn);
+    }
+  }
+
+  function handleUseColor() {
+    // Commit: the preview fill is already recorded in the engine's undo stack,
+    // so keeping it just means dropping the selection highlight.
+    canvasRef.current?.clearRegionSelection();
+    setRegionSel(null);
+    setTriedYarn(null);
+    setArmedYarn(null);
+  }
+
+  function handleCancelRegion() {
+    resetRegional();
   }
 
   function handleToolTap(tool: ToolId) {
@@ -162,6 +221,7 @@ export default function MobileStudio({
   // ── Global ⇄ Regional tabs ───────────────────────────────────────────────
   function selectGlobal() {
     setActiveTool("colors");
+    resetRegional();       // revert any uncommitted preview before leaving regional
     setRegionalOpen(false);
     onSetMode("global");
   }
@@ -188,11 +248,13 @@ export default function MobileStudio({
 
   const hint =
     scope === "regional"
-      ? selectedFillYarn
-        ? "Tap any part of the rug to paint it"
-        : regionalOpen
-          ? "Pick a colour, then tap a region to paint it"
-          : "Tap Colors to pick a colour"
+      ? triedYarn
+        ? "Trying a colour — Use it, or pick another"
+        : regionSel
+          ? "Region selected — pick a colour to try it"
+          : armedYarn
+            ? "Tap a region to apply that colour"
+            : "Tap any part of the rug to select it"
       : !showDots
         ? "Tap Colors to see this rug's colours"
         : hasChanges
@@ -286,6 +348,7 @@ export default function MobileStudio({
             onColorPick={(hex) => onSelectColor(hex)}
             showColorDots={scope === "global" && showDots}
             onDotTap={(hex) => onSelectColor(hex)}
+            onRegionSelect={handleRegionSelect}
             hideEditPill={hideChromeWithPalette}
             canvasRef={canvasRef}
             onUndo={onUndo}
@@ -302,7 +365,7 @@ export default function MobileStudio({
             onToggleTexture={onToggleTexture}
             mode={mode}
             onToggleMode={() => {}}
-            selectedFillYarn={scope === "regional" ? selectedFillYarn : null}
+            selectedFillYarn={null}
             onRegionFillDelta={onRegionFillDelta}
             onRegionUndoDelta={onRegionUndoDelta}
             onRegionClear={onRegionClear}
@@ -372,9 +435,13 @@ export default function MobileStudio({
         <RegionalSheet
           open
           yarns={yarns}
-          selectedFillYarn={selectedFillYarn}
-          onSelectFill={onYarnPick}
-          onClose={() => setRegionalOpen(false)}
+          regionSelected={!!regionSel}
+          triedYarn={triedYarn}
+          armedYarn={armedYarn}
+          onPickYarn={handleRegionPickYarn}
+          onUse={handleUseColor}
+          onCancel={handleCancelRegion}
+          onClose={() => { handleCancelRegion(); setRegionalOpen(false); }}
           tierInfo={tierInfo}
           yarnLibraryName={yarnLibraryName}
           initialLibrary={initialLibrary}

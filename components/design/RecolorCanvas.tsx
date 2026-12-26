@@ -180,6 +180,17 @@ export type RegionAnchor = {
   percentage: number;
 };
 
+/** Returned by selectRegionAt — the region the user tapped, without filling it. */
+export type RegionSelection = {
+  /** Native-resolution seed pixel (for replayRegionFill preview/commit). */
+  seedX: number;
+  seedY: number;
+  /** Original palette hex at the seed. */
+  originalHex: string;
+  /** Number of pixels in the connected region. */
+  pixelCount: number;
+};
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export type RecolorCanvasHandle = {
@@ -198,6 +209,16 @@ export type RecolorCanvasHandle = {
    * or if the clicked pixel is outside the design bounds / transparent.
    */
   regionFillAt: (clientX: number, clientY: number) => void;
+  /**
+   * Region-select mode (mobile Regional Select): identify the connected region
+   * at the given viewport coordinates and highlight it, WITHOUT changing any
+   * colours. Returns the region's seed + metadata (null if the pixel is
+   * transparent / out of bounds). Pair with replayRegionFill(seed, yarn) to
+   * preview a colour on it and undoRegionFill() to revert.
+   */
+  selectRegionAt: (clientX: number, clientY: number) => RegionSelection | null;
+  /** Clear the current region-selection highlight. */
+  clearRegionSelection: () => void;
   /**
    * Replay a saved region fill using native pixel coordinates and a specific yarn.
    * Used when restoring a saved colorway.  Adds to the undo stack.
@@ -288,6 +309,8 @@ const RecolorCanvas = forwardRef<RecolorCanvasHandle, Props>(function RecolorCan
   ref
 ) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  // Overlay canvas for the region-select highlight (sits above the main canvas).
+  const selectionCanvasRef = useRef<HTMLCanvasElement>(null);
   // Immutable source-of-truth pixel data at native resolution, for click-picking
   const originalPixels = useRef<Uint8ClampedArray | null>(null);
   // Same image upscaled to SUPERSAMPLE_FACTOR × native size, for the render pass
@@ -326,6 +349,10 @@ const RecolorCanvas = forwardRef<RecolorCanvasHandle, Props>(function RecolorCan
   const regionUndoStackRef = useRef<RegionUndoEntry[]>([]);
   // Bumped after each region fill / undo to trigger a re-render
   const [overrideVersion, setOverrideVersion] = useState(0);
+  // Region-select highlight (mobile Regional Select): the pixel indices of the
+  // currently-selected region, drawn as a translucent overlay. No colour change.
+  const selectedRegionRef = useRef<Set<number> | null>(null);
+  const [selectionVersion, setSelectionVersion] = useState(0);
   const [swatchVersion, setSwatchVersion] = useState(0);
   // Bumped when the canvas's displayed (CSS) size changes — e.g. the user zooms
   // in, which grows the wrapper and so the canvas box, or the window/layout
@@ -374,6 +401,28 @@ const RecolorCanvas = forwardRef<RecolorCanvasHandle, Props>(function RecolorCan
     },
     regionFillAt(clientX: number, clientY: number) {
       doRegionFill(clientX, clientY);
+    },
+    selectRegionAt(clientX: number, clientY: number): RegionSelection | null {
+      const canvas = canvasRef.current;
+      const pixels = originalPixels.current;
+      if (!canvas || !pixels) return null;
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.floor((clientX - rect.left) * (width / rect.width));
+      const y = Math.floor((clientY - rect.top) * (height / rect.height));
+      if (x < 0 || y < 0 || x >= width || y >= height) return null;
+      const si = (y * width + x) * 4;
+      if (pixels[si + 3] === 0) return null; // transparent — ignore
+      const originalHex = rgbToHex(pixels[si], pixels[si + 1], pixels[si + 2]);
+      const indices = floodFill(pixels, x, y, width, height);
+      if (indices.length === 0) return null;
+      selectedRegionRef.current = new Set(indices);
+      setSelectionVersion((v) => v + 1);
+      return { seedX: x, seedY: y, originalHex, pixelCount: indices.length };
+    },
+    clearRegionSelection() {
+      if (!selectedRegionRef.current) return;
+      selectedRegionRef.current = null;
+      setSelectionVersion((v) => v + 1);
     },
     replayRegionFill(seedX: number, seedY: number, yarn: YarnOption) {
       doRegionFillNative(seedX, seedY, yarn);
@@ -1171,6 +1220,49 @@ const RecolorCanvas = forwardRef<RecolorCanvasHandle, Props>(function RecolorCan
     }
   }
 
+  // ── Region-select highlight ────────────────────────────────────────────────
+  // Draws the selected region as a translucent tint plus a darker edge onto an
+  // overlay canvas (native resolution, CSS-stretched to the display box so it
+  // tracks the rug under CanvasZone's pan/zoom transform). Pure highlight — it
+  // never changes the rug's colours; previewing a colour goes through
+  // replayRegionFill instead.
+  useEffect(() => {
+    const oc = selectionCanvasRef.current;
+    if (!oc) return;
+    const octx = oc.getContext("2d");
+    if (!octx) return;
+    octx.clearRect(0, 0, width, height);
+    const set = selectedRegionRef.current;
+    if (!set || set.size === 0) return;
+
+    const img = octx.createImageData(width, height);
+    const d = img.data;
+    // Translucent fill over the whole region.
+    for (const idx of set) {
+      const p = idx * 4;
+      d[p] = 48; d[p + 1] = 27; d[p + 2] = 31; d[p + 3] = 60; // cb-primary @ ~24%
+    }
+    // Darker, thicker edge so the selection reads clearly after downscaling.
+    const stamp = (ix: number, iy: number) => {
+      if (ix < 0 || iy < 0 || ix >= width || iy >= height) return;
+      const p = (iy * width + ix) * 4;
+      d[p] = 48; d[p + 1] = 27; d[p + 2] = 31; d[p + 3] = 235;
+    };
+    for (const idx of set) {
+      const x = idx % width;
+      const y = (idx / width) | 0;
+      const l = x > 0 && set.has(idx - 1);
+      const r = x < width - 1 && set.has(idx + 1);
+      const u = y > 0 && set.has(idx - width);
+      const dn = y < height - 1 && set.has(idx + width);
+      if (!(l && r && u && dn)) {
+        stamp(x, y);
+        stamp(x - 1, y); stamp(x + 1, y); stamp(x, y - 1); stamp(x, y + 1);
+      }
+    }
+    octx.putImageData(img, 0, 0);
+  }, [selectionVersion, width, height]);
+
   return (
     // w-full h-full is load-bearing: the parent (CanvasZone's canvas wrapper) is
     // sized explicitly to the object-contain fit (fitW×fitH). Without an explicit
@@ -1185,6 +1277,13 @@ const RecolorCanvas = forwardRef<RecolorCanvasHandle, Props>(function RecolorCan
         onTouchEnd={handleTouchEnd}
         className="w-full h-full rounded-xl border border-stone-200 cursor-crosshair touch-none"
         aria-label="Rug design — click a color region to select it"
+      />
+      <canvas
+        ref={selectionCanvasRef}
+        width={width}
+        height={height}
+        aria-hidden
+        className="pointer-events-none absolute inset-0 w-full h-full rounded-xl"
       />
     </div>
   );

@@ -1060,7 +1060,6 @@ export default function DesignViewer({
         onRegionClear={handleRegionClear}
         mode={recolorMode}
         onSetMode={(m) => setRecolorMode(m)}
-        selectedFillYarn={selectedFillYarn}
         isCropping={isCropping}
         onToggleCrop={() => { setIsCropping((v) => !v); if (isCropping) setCropRect(null); }}
         cropRect={cropRect}
