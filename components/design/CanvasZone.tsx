@@ -207,26 +207,51 @@ export default function CanvasZone({
   useEffect(() => {
     const el = canvasAreaRef.current;
     if (!el) return;
-    const ro = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (!entry) return;
-      const { width, height } = entry.contentRect;
-      // Ignore transient zero/near-zero measurements. On mobile the browser's
-      // address bar hiding/showing (and ordinary reflows) briefly report a 0×0
-      // content box; letting that through would collapse `zoneW` to 0, unmount
-      // the canvas via the `zoneW > 0` guard, and re-run the whole pixel pass
-      // on remount — the "it loaded, now it's loading again" symptom. Latch the
-      // last good size instead, and only update on a real (≥1px) change to avoid
-      // sub-pixel ResizeObserver chatter re-rendering.
+
+    // Apply a measured size, ignoring transient zero/near-zero readings. On
+    // mobile the browser's address bar hiding/showing (and ordinary reflows)
+    // briefly report a 0×0 content box; letting that through would collapse
+    // `zoneW` to 0, unmount the canvas via the `zoneW > 0` guard, and re-run the
+    // whole pixel pass on remount. Latch the last good size and only update on a
+    // real (≥1px) change to avoid sub-pixel chatter re-rendering.
+    const apply = (width: number, height: number) => {
       if (width < 1 || height < 1) return;
       setZoneSize((prev) =>
         Math.abs(prev.w - width) < 1 && Math.abs(prev.h - height) < 1
           ? prev
           : { w: width, h: height }
       );
+    };
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      apply(r.width, r.height);
+    };
+
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      apply(entry.contentRect.width, entry.contentRect.height);
     });
     ro.observe(el);
-    return () => ro.disconnect();
+
+    // Settle passes. When the studio mounts into a still-settling layout —
+    // especially on client-side navigation back into it — the first observer
+    // callback can fire before the flex column has distributed heights, so the
+    // canvas area measures a too-short box and the rug renders shrunk/landscape,
+    // and nothing afterwards necessarily corrects it. Re-measure from the live
+    // layout across a couple of frames (and once more shortly after) so the
+    // true, settled size always wins.
+    const raf1 = requestAnimationFrame(() => {
+      measure();
+      requestAnimationFrame(measure);
+    });
+    const settleTimer = setTimeout(measure, 160);
+
+    return () => {
+      ro.disconnect();
+      cancelAnimationFrame(raf1);
+      clearTimeout(settleTimer);
+    };
   }, []);
 
   // Compute object-contain fit dimensions
