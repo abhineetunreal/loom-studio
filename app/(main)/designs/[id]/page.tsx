@@ -56,8 +56,12 @@ export default async function DesignPage({ params, searchParams }: Props) {
   // rarely change — getTenantYarns / getTenantColorLookup serve them from a
   // 5-minute cache so repeat design opens skip those DB queries entirely.
   const [design, yarns, tierInfo, session, dbColorLookupRows] = await Promise.all([
-    db.design.findUnique({
-      where: { id },
+    // The [id] segment accepts either the design's cuid or its unique slug
+    // (slug-based URLs are shared/bookmarked and appear in stored metadata).
+    // Both `id` and `slug` are unique columns, so an OR match resolves at most
+    // one design; findFirst is used because findUnique takes a single key.
+    db.design.findFirst({
+      where: { OR: [{ id }, { slug: id }] },
       select: {
         id: true,
         name: true,
