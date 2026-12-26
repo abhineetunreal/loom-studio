@@ -185,16 +185,23 @@ export default function AppShell({ designs, tierInfo, canUpload, user, tenant, p
       {isPlatformUser && <AiPromptBar />}
 
       <div className="flex flex-1 min-h-0 overflow-hidden">
-        <LeftPanel
-          designs={designs}
-          canUpload={canUpload}
-          isSignedIn={!!user && canSave}
-          collapsed={collapsed}
-          onToggleCollapse={() => setCollapsed((v) => !v)}
-          mobileOpen={mobileOpen}
-          onMobileClose={() => setMobileOpen(false)}
-          previewAsEmail={previewAsEmail}
-        />
+        {/* The catalogue panel is redundant on the mobile studio (the top-bar
+            breadcrumb + Open menu replace it) and, while it briefly sits in the
+            layout flow on load, it squeezes the canvas area and makes the rug
+            render shrunk. Drop it below md on the viewer route; desktop and all
+            other routes are untouched (display:contents = no extra wrapper). */}
+        <div className={isViewerPage ? "hidden md:contents" : "contents"}>
+          <LeftPanel
+            designs={designs}
+            canUpload={canUpload}
+            isSignedIn={!!user && canSave}
+            collapsed={collapsed}
+            onToggleCollapse={() => setCollapsed((v) => !v)}
+            mobileOpen={mobileOpen}
+            onMobileClose={() => setMobileOpen(false)}
+            previewAsEmail={previewAsEmail}
+          />
+        </div>
         <main className="flex-1 overflow-y-auto min-w-0">{children}</main>
       </div>
     </Wrapper>
