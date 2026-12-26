@@ -618,14 +618,16 @@ export default function DesktopWorkspace({
     setPlacing(true);
     try {
       const link = await createShareLink();
+      // Hand over to the product page: the size is preselected, the colourway is
+      // remembered by the website (cb-colourway-cart.php) and attached when the
+      // customer adds the rug to the cart with their edge finish and add-ons.
       const params = new URLSearchParams({
-        "add-to-cart": String(size.variationId || product.productId),
-        quantity: "1",
         cb_colourway: link,
         cb_colourway_name: `${design.name} · ${moodName}`,
       });
-      const url = `${(websiteUrl ?? "").replace(/\/$/, "")}/cart/?${params.toString()}`;
-      // Inside the website's iframe the cart lives in the parent page; a user click lets us navigate it.
+      if (size.label && size.label !== "Standard") params.set("attribute_size", size.label);
+      const url = `${product.permalink}${product.permalink.includes("?") ? "&" : "?"}${params.toString()}`;
+      // Inside the website's iframe the shop lives in the parent page; a user click lets us navigate it.
       if (window.top && window.top !== window) {
         try { window.top.location.href = url; } catch { window.open(url, "_blank", "noopener"); }
       } else {
