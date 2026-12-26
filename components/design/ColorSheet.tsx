@@ -6,15 +6,50 @@ import BottomSheet from "./BottomSheet";
 import type { PaletteEntry, TierInfo, YarnOption } from "@/types";
 
 // ─── ColorSheet ───────────────────────────────────────────────────────────────
-// Mobile recolour picker (Figma "Option 2" screens 3-5). Opens as a half-height
-// bottom sheet so the rug stays visible above it. You select a yarn and commit
-// with "Use this color"; Cancel / X / backdrop drop you straight back to the rug
-// without changing anything.
+// Mobile recolour picker — matches the Figma "Option 2 · Palette opens" sheet
+// (node 172:26114): a compact bottom sheet showing the current colour, a yarn
+// source dropdown, and a grid of yarn tiles. Select a tile and commit with
+// "Use this color"; Cancel / X / backdrop return to the rug unchanged.
 
-/** Append Supabase image-transform params to get a 96×96 thumbnail. */
+/** Append Supabase image-transform params to get a small thumbnail. */
 function swatchThumbUrl(url: string): string {
   const sep = url.includes("?") ? "&" : "?";
   return `${url}${sep}width=96&height=96&resize=contain`;
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+  const h = hex.replace("#", "");
+  const v = h.length === 3 ? h.split("").map((c) => c + c).join("") : h;
+  const n = parseInt(v, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+// A small set of friendly colour names. Until the design tool stores
+// designer-authored region names, the header names the colour by its nearest
+// match here — honest (it's the colour's actual name) and close to the Figma's
+// "Sage border" / "Sky blue" labels.
+const NAMED_COLOURS: Array<[string, string]> = [
+  ["Sage", "#8a9a5b"], ["Olive", "#808000"], ["Moss", "#6b7d3a"], ["Fern", "#4f7942"],
+  ["Forest", "#2e4d2e"], ["Pistachio", "#a8bf6a"], ["Sky blue", "#8fb3d9"],
+  ["Dusty blue", "#6d84a3"], ["Slate", "#5a6b7a"], ["Navy", "#1f2a44"], ["Teal", "#2f6f6f"],
+  ["Blush", "#d8a0a6"], ["Rose", "#c06c70"], ["Dusty rose", "#b27677"], ["Maroon", "#7f3350"],
+  ["Burgundy", "#6e1f3a"], ["Red", "#a01b2a"], ["Terracotta", "#c06a4a"], ["Mustard", "#c9a62c"],
+  ["Gold", "#b4972c"], ["Ochre", "#c08a2a"], ["Camel", "#a86f36"], ["Tan", "#c0975a"],
+  ["Beige", "#d8cbb8"], ["Cream", "#efe9e5"], ["Ivory", "#f3efe8"], ["Taupe", "#8a7d6b"],
+  ["Brown", "#6b4f36"], ["Grey", "#9a958f"], ["Charcoal", "#3a3632"], ["Mauve", "#8a6d8a"],
+  ["Plum", "#5a3a55"], ["Black", "#111111"], ["White", "#fbfbfb"],
+];
+
+function colourName(hex: string): string {
+  const [r, g, b] = hexToRgb(hex);
+  let best = "Colour";
+  let bestD = Infinity;
+  for (const [name, h] of NAMED_COLOURS) {
+    const [nr, ng, nb] = hexToRgb(h);
+    const d = (r - nr) ** 2 + (g - ng) ** 2 + (b - nb) ** 2;
+    if (d < bestD) { bestD = d; best = name; }
+  }
+  return best;
 }
 
 type Props = {
@@ -49,10 +84,11 @@ export default function ColorSheet({
     [yarns]
   );
   const [library, setLibrary] = useState<string>(() =>
-    initialLibrary && libraries.includes(initialLibrary) ? initialLibrary : libraries[0] ?? ""
+    initialLibrary && libraries.includes(initialLibrary) ? initialLibrary : libraries[0] ?? yarnLibraryName
   );
-  // The yarn tentatively chosen in the grid — applied only on "Use this color".
+  // Yarn tentatively chosen in the grid — applied only on "Use this color".
   const [selected, setSelected] = useState<YarnOption | null>(currentYarn);
+  const [locked, setLocked] = useState(false); // visual only until the Auto/lock feature lands
 
   const libraryYarns = useMemo(
     () => yarns.filter((y) => y.library === library),
@@ -62,30 +98,42 @@ export default function ColorSheet({
   const swatchColor = currentYarn?.hex ?? targetEntry.hex;
   const canApply = !!selected && selected.id !== currentYarn?.id;
 
+  // ── Header (dot · name · coverage · lock · close) ──────────────────────────
   const header = (
-    <div className="shrink-0 flex items-center justify-between gap-3 px-5 pb-1">
-      <div className="flex items-center gap-3 min-w-0">
-        <span
-          className="size-9 rounded-full border border-black/10 shadow-sm shrink-0"
-          style={{ backgroundColor: swatchColor }}
-          aria-hidden
-        />
-        <div className="min-w-0">
-          <p className="text-[15px] font-semibold text-cb-primary truncate">
-            {!isDemo && currentYarn ? currentYarn.name : "Pick a colour"}
-          </p>
-          <p className="text-[12px] text-cb-secondary truncate">
-            {targetEntry.percentage.toFixed(0)}% of the rug
-          </p>
-        </div>
+    <div className="shrink-0 flex items-center gap-3 px-5 pb-0.5">
+      <span
+        className="size-9 rounded-full shrink-0 border border-black/10"
+        style={{ backgroundColor: swatchColor }}
+        aria-hidden
+      />
+      <div className="flex-1 min-w-0">
+        <p className="text-[16px] leading-[22px] font-semibold text-cb-primary truncate">
+          {colourName(swatchColor)}
+        </p>
+        <p className="text-[13px] leading-[18px] text-cb-secondary truncate">
+          {targetEntry.percentage.toFixed(0)}% of the rug
+        </p>
       </div>
+      <button
+        onClick={() => setLocked((v) => !v)}
+        aria-label={locked ? "Unlock this colour" : "Lock this colour"}
+        aria-pressed={locked}
+        className={`flex items-center justify-center size-11 rounded-lg transition-colors ${locked ? "text-cb-primary bg-cb-page" : "text-cb-secondary"}`}
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="size-5">
+          <rect width="18" height="11" x="3" y="11" rx="2" />
+          {locked
+            ? <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            : <path d="M7 11V7a5 5 0 0 1 9.9-1" />}
+        </svg>
+      </button>
       <button
         onClick={onClose}
         aria-label="Close"
-        className="flex items-center justify-center size-8 -mr-1 rounded-lg text-cb-secondary hover:bg-cb-page transition-colors shrink-0"
+        className="flex items-center justify-center size-11 -mr-1.5 rounded-lg text-cb-secondary"
       >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-5">
-          <path strokeLinecap="round" strokeLinejoin="round" d="M6 6l12 12M18 6L6 18" />
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="size-5">
+          <path d="M6 6l12 12M18 6L6 18" />
         </svg>
       </button>
     </div>
@@ -102,7 +150,7 @@ export default function ColorSheet({
       <button
         onClick={() => { if (selected) { onApply(selected); onClose(); } }}
         disabled={!canApply}
-        className="flex-[1.6] h-12 rounded-lg bg-cb-action text-[14px] font-semibold text-white transition-colors active:bg-cb-action-hover disabled:opacity-40"
+        className="flex-1 h-12 rounded-lg bg-cb-action text-[14px] font-semibold text-white transition-colors active:bg-cb-action-hover disabled:opacity-40"
       >
         Use this color
       </button>
@@ -113,37 +161,38 @@ export default function ColorSheet({
     <BottomSheet
       open={open}
       onClose={onClose}
-      snapPoints={["peek", "half", "full"]}
-      initialSnap="half"
+      snapPoints={["compact", "full"]}
+      initialSnap="compact"
       interactBehind
       header={header}
       footer={footer}
     >
-      {/* Pick a new color + library selector */}
-      <div className="flex items-center justify-between gap-3 pt-1 pb-3">
-        <p className="text-[13px] font-semibold text-cb-primary">Pick a new color</p>
-        {!isDemo && libraries.length > 1 ? (
+      {/* Yarn source — "Pick a new color" + library dropdown */}
+      <div className="flex items-center justify-between gap-3 pt-0.5 pb-3">
+        <p className="text-[14px] leading-[20px] font-semibold text-cb-primary">Pick a new color</p>
+        {libraries.length > 1 ? (
           <div className="relative shrink-0">
             <select
               value={library}
               onChange={(e) => setLibrary(e.target.value)}
-              className="appearance-none text-[13px] font-medium text-cb-primary pl-3 pr-7 py-1.5 rounded-lg border border-cb-border-default bg-cb-surface-raised focus:outline-none focus:ring-2 focus:ring-cb-border-strong"
+              aria-label="Yarn library"
+              className="appearance-none text-[13px] font-semibold text-cb-primary h-9 pl-3.5 pr-8 rounded-lg hover:bg-cb-page focus:outline-none focus:ring-2 focus:ring-cb-border-strong"
             >
               {libraries.map((lib) => (
                 <option key={lib} value={lib}>{lib}</option>
               ))}
             </select>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 size-3.5 text-cb-secondary">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 9l6 6 6-6" />
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 size-4 text-cb-primary">
+              <path d="M6 9l6 6 6-6" />
             </svg>
           </div>
-        ) : yarnLibraryName && !isDemo ? (
-          <span className="text-[13px] font-medium text-cb-secondary shrink-0">{yarnLibraryName}</span>
-        ) : null}
+        ) : (
+          <span className="shrink-0 text-[13px] font-semibold text-cb-secondary pr-1">{library || yarnLibraryName}</span>
+        )}
       </div>
 
-      {/* Swatch grid */}
-      <div className="grid grid-cols-6 gap-2 pb-4">
+      {/* Yarn tiles — 6 per row, 56×44 rounded colour + code label */}
+      <div className="grid grid-cols-6 gap-x-2 gap-y-3.5 pb-2">
         {libraryYarns.map((yarn) => {
           const isSelected = selected?.id === yarn.id;
           const isPhoto = yarn.renderType === "photo" && !!yarn.swatchImageUrl;
@@ -157,10 +206,8 @@ export default function ColorSheet({
               className="flex flex-col items-center gap-1"
             >
               <span
-                className={`relative w-full aspect-square rounded-[10px] overflow-hidden border transition-all ${
-                  isSelected
-                    ? "border-cb-action ring-2 ring-cb-action"
-                    : "border-black/10"
+                className={`relative w-full h-11 rounded-lg overflow-hidden transition-all ${
+                  isSelected ? "border-2 border-cb-border-strong" : "border border-cb-border-default"
                 }`}
                 style={!isPhoto ? { backgroundColor: yarn.hex } : undefined}
               >
@@ -175,15 +222,15 @@ export default function ColorSheet({
                   />
                 )}
                 {isSelected && (
-                  <span className="absolute inset-0 flex items-center justify-center bg-black/15">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={3} className="size-5 drop-shadow">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                  <span className="absolute inset-0 flex items-center justify-center">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" className="size-4 drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)]">
+                      <path d="M5 13l4 4L19 7" />
                     </svg>
                   </span>
                 )}
               </span>
               {!isDemo && (
-                <span className="text-[9px] leading-none text-cb-secondary font-mono truncate w-full text-center">
+                <span className={`text-[11px] leading-[14px] text-center w-full truncate ${isSelected ? "font-semibold text-cb-primary" : "text-cb-secondary"}`}>
                   {yarn.code}
                 </span>
               )}

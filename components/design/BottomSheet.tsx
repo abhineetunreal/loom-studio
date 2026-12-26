@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 // and drag-down-to-dismiss. Safe-area aware. The backbone every mobile panel
 // (colour picker, History, menus, …) sits inside.
 
-export type SheetSnap = "peek" | "half" | "full";
+export type SheetSnap = "peek" | "compact" | "half" | "full";
 
 type Props = {
   open: boolean;
@@ -38,6 +38,8 @@ type Props = {
 function snapHeight(snap: SheetSnap, vh: number): number {
   switch (snap) {
     case "peek": return Math.min(180, vh * 0.28);
+    // Content-sized for ~2 swatch rows (matches the Figma "Palette opens" sheet).
+    case "compact": return Math.min(392, vh * 0.62);
     case "half": return vh * 0.56;
     case "full": return vh * 0.92;
   }
