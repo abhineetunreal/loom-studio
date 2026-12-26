@@ -3,7 +3,7 @@
 // 3D view. Works from a snapshot of the live canvas (so texture and all
 // recolouring are included) and sits on top of it. RoomView lives in RoomView.tsx.
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 
 export function ThreeDView({ snapshot, aspect }: { snapshot: string | null; aspect: number }) {
