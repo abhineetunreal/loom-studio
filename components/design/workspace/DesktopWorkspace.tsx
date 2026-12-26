@@ -594,8 +594,9 @@ export default function DesktopWorkspace({
               <RailBtn active={view === "room"} icon={<I.Sofa />} label="In my room" onClick={() => setView("room")} disabled={!ready} />
             </div>
 
+            {/* [&>div] = RecolorCanvas's own wrapper, which has no height of its own; pin it to the box so the canvas fills it. */}
             <div
-              className="relative"
+              className="relative [&>div:first-child]:absolute [&>div:first-child]:inset-0"
               style={rugBox ? { width: rugBox.w, height: rugBox.h } : { height: "100%", aspectRatio: `${design.width} / ${design.height}`, maxWidth: "100%" }}
             >
               <RecolorCanvas
