@@ -113,7 +113,7 @@ export default function ColorSheet({
     <BottomSheet
       open={open}
       onClose={onClose}
-      snapPoints={["half", "full"]}
+      snapPoints={["peek", "half", "full"]}
       initialSnap="half"
       interactBehind
       header={header}
