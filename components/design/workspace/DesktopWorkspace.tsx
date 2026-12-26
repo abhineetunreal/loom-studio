@@ -154,6 +154,34 @@ export default function DesktopWorkspace({
   // Steps bar slides away once the person starts working; the top edge or
   // the small step chip brings it back.
   const [stepsHidden, setStepsHidden] = useState(false);
+
+  // Rug box: measured from the stage and given explicit pixels, so it always
+  // fills the available height and the engine redraws once per resize burst
+  // (browser zoom fires many resize events in quick succession).
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [rugBox, setRugBox] = useState<{ w: number; h: number } | null>(null);
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const fit = () => {
+      const cs = getComputedStyle(el);
+      const w = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const h = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      if (w <= 0 || h <= 0) return;
+      const aspect = design.width / design.height;
+      let bw = h * aspect, bh = h;
+      if (bw > w) { bw = w; bh = w / aspect; }
+      setRugBox((prev) => (prev && Math.abs(prev.w - bw) < 1 && Math.abs(prev.h - bh) < 1 ? prev : { w: Math.floor(bw), h: Math.floor(bh) }));
+    };
+    const ro = new ResizeObserver(() => {
+      if (t) clearTimeout(t);
+      t = setTimeout(fit, 150);
+    });
+    ro.observe(el);
+    fit();
+    return () => { ro.disconnect(); if (t) clearTimeout(t); };
+  }, [design.width, design.height, stepsHidden]);
   const stepsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hideStepsSoon = (ms: number) => {
     if (stepsTimer.current) clearTimeout(stepsTimer.current);
@@ -559,7 +587,7 @@ export default function DesktopWorkspace({
           </div>
 
           {/* Stage: rug fills the height; view rail left, mode rail right */}
-          <div className="flex-1 min-h-0 relative flex items-center justify-center px-[92px] pt-2">
+          <div ref={stageRef} className="flex-1 min-h-0 relative flex items-center justify-center px-[92px] pt-2">
             <div className="absolute left-0 top-1/2 -translate-y-1/2 z-10 bg-white shadow-card rounded-[14px] p-1.5 flex flex-col gap-1">
               <RailBtn active={view === "top"} icon={<I.LayoutGrid />} label="Top view" onClick={() => setView("top")} />
               <RailBtn active={view === "3d"} icon={<I.Box />} label="3D view" onClick={() => setView("3d")} disabled={!ready} />
@@ -567,8 +595,8 @@ export default function DesktopWorkspace({
             </div>
 
             <div
-              className="relative h-full max-h-full max-w-full"
-              style={{ aspectRatio: `${design.width} / ${design.height}` }}
+              className="relative"
+              style={rugBox ? { width: rugBox.w, height: rugBox.h } : { height: "100%", aspectRatio: `${design.width} / ${design.height}`, maxWidth: "100%" }}
             >
               <RecolorCanvas
                 ref={canvasRef}
