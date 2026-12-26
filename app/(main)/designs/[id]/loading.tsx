@@ -10,20 +10,24 @@
 export default function Loading() {
   return (
     <div className="relative flex h-full overflow-hidden">
-      {/* Canvas area — matches CanvasZone's flex-col layout */}
-      <div className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden bg-[#e8e5dd]">
+      {/* Canvas area — matches CanvasZone's flex-col layout.
+          Mobile (canvas-first studio) has no side panels or bottom toolbar, so
+          below md this is just a clean full-width spinner on the studio
+          background; the three-panel skeleton is desktop-only to avoid the
+          broken-looking white columns flashing on phones. */}
+      <div className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden bg-cb-page md:bg-[#e8e5dd]">
         <div className="flex-1 flex items-center justify-center">
           <SpinnerIcon />
         </div>
-        {/* Toolbar strip placeholder */}
-        <div className="h-10 shrink-0 bg-white border-t border-stone-200" />
+        {/* Toolbar strip placeholder — desktop only */}
+        <div className="hidden md:block h-10 shrink-0 bg-white border-t border-stone-200" />
       </div>
 
-      {/* Palette panel placeholder — matches CompactPalette column */}
-      <div className="shrink-0 w-[13%] min-w-[160px] border-l border-stone-200 bg-white" />
+      {/* Palette panel placeholder — matches CompactPalette column (desktop only) */}
+      <div className="hidden md:block shrink-0 w-[13%] min-w-[160px] border-l border-stone-200 bg-white" />
 
-      {/* Yarn picker placeholder — matches InlineYarnPicker column */}
-      <div className="shrink-0 w-[16%] min-w-[200px] border-l border-stone-200 bg-white" />
+      {/* Yarn picker placeholder — matches InlineYarnPicker column (desktop only) */}
+      <div className="hidden md:block shrink-0 w-[16%] min-w-[200px] border-l border-stone-200 bg-white" />
     </div>
   );
 }
