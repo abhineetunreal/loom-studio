@@ -437,7 +437,7 @@ export default function MobileStudio({
         {/* Paint-bucket pill (bucket mode). Shows the loaded colour; tap to paint
             motifs, tap the pill to switch colour, × to stop. */}
         {scope === "regional" && inBucket && !regionalOpen && bucketYarn && (
-          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 p-1 rounded-full bg-cb-surface-raised shadow-[0px_2px_12px_0px_#301a1f29]">
+          <div className="absolute bottom-[72px] left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 p-1 rounded-full bg-cb-surface-raised shadow-[0px_2px_12px_0px_#301a1f29]">
             <button
               onClick={() => setRegionalOpen(true)}
               className="flex items-center gap-2 h-10 pl-3 pr-3.5 rounded-full active:bg-cb-page transition-colors"
