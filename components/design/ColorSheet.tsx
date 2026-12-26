@@ -64,6 +64,8 @@ type Props = {
   tierInfo: TierInfo;
   yarnLibraryName: string;
   initialLibrary?: string;
+  /** Short screens: show yarns as one sideways-scrolling row (per the guide). */
+  oneRow?: boolean;
 };
 
 export default function ColorSheet({
@@ -76,6 +78,7 @@ export default function ColorSheet({
   tierInfo,
   yarnLibraryName,
   initialLibrary,
+  oneRow,
 }: Props) {
   const isDemo = isLimitedTier(tierInfo.tier); // demo + trial: yarn codes hidden
 
@@ -161,8 +164,8 @@ export default function ColorSheet({
     <BottomSheet
       open={open}
       onClose={onClose}
-      snapPoints={["compact", "full"]}
-      initialSnap="compact"
+      snapPoints={oneRow ? ["compactOne", "full"] : ["compact", "full"]}
+      initialSnap={oneRow ? "compactOne" : "compact"}
       interactBehind
       footerBorder={false}
       header={header}
@@ -197,8 +200,8 @@ export default function ColorSheet({
         )}
       </div>
 
-      {/* Yarn tiles — 6 per row, 56×44 rounded colour + code label */}
-      <div className="grid grid-cols-6 gap-x-2 gap-y-3.5 pb-2">
+      {/* Yarn tiles — 6-per-row grid, or one sideways-scrolling row on short screens */}
+      <div className={oneRow ? "flex gap-2 overflow-x-auto no-scrollbar pb-2" : "grid grid-cols-6 gap-x-2 gap-y-3.5 pb-2"}>
         {libraryYarns.map((yarn) => {
           const isSelected = selected?.id === yarn.id;
           const isPhoto = yarn.renderType === "photo" && !!yarn.swatchImageUrl;
@@ -209,7 +212,7 @@ export default function ColorSheet({
               title={isDemo ? undefined : yarn.name}
               aria-label={yarn.name}
               aria-pressed={isSelected}
-              className="flex flex-col items-center gap-1"
+              className={`flex flex-col items-center gap-1 ${oneRow ? "w-14 shrink-0" : ""}`}
             >
               <span
                 className={`relative w-full h-11 rounded-lg overflow-hidden transition-all ${

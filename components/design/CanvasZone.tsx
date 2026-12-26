@@ -80,6 +80,9 @@ type Props = {
   showColorDots?: boolean;
   /** Called when a colour dot is tapped (hex of that palette colour). */
   onDotTap?: (hex: string) => void;
+  /** Hide the mobile floating edit pill (used when the palette covers it on
+   *  short screens, per the Phone developer guide). */
+  hideEditPill?: boolean;
 };
 
 function clampPan(
@@ -110,6 +113,7 @@ export default function CanvasZone({
   onColorPick,
   showColorDots,
   onDotTap,
+  hideEditPill,
   canvasRef,
   onUndo,
   onRedo,
@@ -923,7 +927,7 @@ export default function CanvasZone({
         )}
 
         {/* Mobile floating edit pill — undo/redo · zoom · crop/reset */}
-        {layout === "mobile" && !isLoading && !colorwayLoading && (
+        {layout === "mobile" && !isLoading && !colorwayLoading && !hideEditPill && (
           <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center rounded-xl bg-white shadow-[0px_2px_12px_0px_#301a1f14] overflow-hidden">
             <PillButton label="Undo" onClick={onUndo} disabled={!canUndo}><UndoIcon /></PillButton>
             <PillButton label="Redo" onClick={onRedo} disabled={!canRedo}><RedoIcon /></PillButton>

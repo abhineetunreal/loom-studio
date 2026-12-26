@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import CanvasZone from "./CanvasZone";
 import ColorSheet from "./ColorSheet";
@@ -102,6 +102,18 @@ export default function MobileStudio({
   // A single "coming soon" sheet stands in for not-yet-built panels (PR2+).
   const [stub, setStub] = useState<{ title: string; note: string } | null>(null);
 
+  // ── Responsive behaviour (per the Figma "Phone · Developer guide") ─────────
+  // Phones vary far more in height than width, and the browser bars eat into it,
+  // so the adaptations below key off the visible window height. Each shorter band
+  // adds to the ones above it.
+  const vh = useViewportHeight();
+  const paletteOpen = !!selectedHex;
+  const compactRail = vh < 660;                     // side bar shows icons only
+  const hideHint = vh < 660;                         // hint is hidden
+  const hideChromeWithPalette = paletteOpen && vh < 900; // side bar + edit controls hide while the palette is open
+  const hideTabsWithPalette = paletteOpen && vh < 660;   // tabs also hide while the palette is open
+  const oneRowYarns = vh < 760;                      // yarns collapse to one sideways-scrolling row
+
   const firstName = (customerName ?? "").trim().split(/[\s@]+/)[0] || "";
   const initial = (firstName || customerName || "?").charAt(0).toUpperCase();
 
@@ -180,7 +192,8 @@ export default function MobileStudio({
         </div>
       </div>
 
-      {/* ── Global / Regional tabs ──────────────────────────────── */}
+      {/* ── Global / Regional tabs (hidden while the palette is open on short screens) ── */}
+      {!hideTabsWithPalette && (
       <div className="shrink-0 px-3 pt-2 pb-1">
         <div className="flex items-center gap-1 h-11 p-1 rounded-[10px] bg-cb-page">
           <button
@@ -208,11 +221,12 @@ export default function MobileStudio({
           </button>
         </div>
       </div>
+      )}
 
       {/* ── Canvas region ───────────────────────────────────────── */}
       <div className="relative flex-1 min-h-0">
-        {/* Hint */}
-        {!colorwayLoading && (
+        {/* Hint (hidden on short screens, per the guide) */}
+        {!colorwayLoading && !hideHint && (
           <p className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-20 w-[min(88%,328px)] text-center text-[13px] font-medium text-cb-secondary">
             {!showDots
               ? "Tap Colors to see this rug's colours"
@@ -232,6 +246,7 @@ export default function MobileStudio({
             onColorPick={(hex) => onSelectColor(hex)}
             showColorDots={showDots}
             onDotTap={(hex) => onSelectColor(hex)}
+            hideEditPill={hideChromeWithPalette}
             canvasRef={canvasRef}
             onUndo={onUndo}
             onRedo={onRedo}
@@ -258,15 +273,18 @@ export default function MobileStudio({
           />
         </div>
 
-        {/* Right tool rail (overlay) */}
+        {/* Right tool rail (overlay). Hidden while the palette is open on short
+            screens; shows icons only on very short screens. */}
+        {!hideChromeWithPalette && (
         <div className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-0.5 p-1 rounded-[14px] bg-cb-surface-raised shadow-[0px_2px_12px_0px_#301a1f14]">
-          <RailItem label="Colors" active={showDots} onTap={toggleColors} icon={<PaletteIcon />} />
-          <RailItem label="Texture" active={activeTool === "texture"} onTap={() => handleToolTap("texture")} icon={<TextureIcon />} />
-          <RailItem label="Knots" active={activeTool === "knots"} onTap={() => handleToolTap("knots")} icon={<KnotsIcon />} />
-          <RailItem label="History" active={activeTool === "history"} onTap={() => handleToolTap("history")} icon={<HistoryIcon />} />
+          <RailItem label="Colors" active={showDots} onTap={toggleColors} icon={<PaletteIcon />} compact={compactRail} />
+          <RailItem label="Texture" active={activeTool === "texture"} onTap={() => handleToolTap("texture")} icon={<TextureIcon />} compact={compactRail} />
+          <RailItem label="Knots" active={activeTool === "knots"} onTap={() => handleToolTap("knots")} icon={<KnotsIcon />} compact={compactRail} />
+          <RailItem label="History" active={activeTool === "history"} onTap={() => handleToolTap("history")} icon={<HistoryIcon />} compact={compactRail} />
           <div className="h-px w-8 my-0.5 bg-cb-border-default" />
-          <RailItem label="Ask AI" active={activeTool === "askai"} onTap={() => handleToolTap("askai")} icon={<SparkleIcon />} />
+          <RailItem label="Ask AI" active={activeTool === "askai"} onTap={() => handleToolTap("askai")} icon={<SparkleIcon />} compact={compactRail} />
         </div>
+        )}
       </div>
 
       {/* ── Bottom action bar ───────────────────────────────────── */}
@@ -299,6 +317,7 @@ export default function MobileStudio({
           tierInfo={tierInfo}
           yarnLibraryName={yarnLibraryName}
           initialLibrary={initialLibrary}
+          oneRow={oneRowYarns}
         />
       )}
 
@@ -332,18 +351,41 @@ function MenuTab({ id, label, icon, onTap }: { id: MenuId; label: string; icon: 
   );
 }
 
-function RailItem({ label, icon, active, onTap }: { label: string; icon: React.ReactNode; active: boolean; onTap: () => void }) {
+function RailItem({ label, icon, active, onTap, compact }: { label: string; icon: React.ReactNode; active: boolean; onTap: () => void; compact?: boolean }) {
   return (
     <button
       onClick={onTap}
-      className={`flex flex-col items-center justify-center gap-1 w-14 h-[60px] rounded-[10px] transition-colors ${
-        active ? "bg-cb-action text-white" : "text-cb-primary active:bg-cb-page"
-      }`}
+      aria-label={label}
+      className={`flex flex-col items-center justify-center gap-1 rounded-[10px] transition-colors ${
+        compact ? "w-11 h-11" : "w-14 h-[60px]"
+      } ${active ? "bg-cb-action text-white" : "text-cb-primary active:bg-cb-page"}`}
     >
       <span className="size-[22px]">{icon}</span>
-      <span className="text-[11px] font-medium leading-none">{label}</span>
+      {!compact && <span className="text-[11px] font-medium leading-none">{label}</span>}
     </button>
   );
+}
+
+// Tracks the visible window height (visualViewport when available) so the layout
+// can adapt to short phones, as the Phone developer guide requires.
+function useViewportHeight() {
+  const [h, setH] = useState<number>(() =>
+    typeof window !== "undefined" ? (window.visualViewport?.height ?? window.innerHeight) : 800
+  );
+  useEffect(() => {
+    const update = () => setH(window.visualViewport?.height ?? window.innerHeight);
+    update();
+    const vv = window.visualViewport;
+    vv?.addEventListener("resize", update);
+    window.addEventListener("resize", update);
+    window.addEventListener("orientationchange", update);
+    return () => {
+      vv?.removeEventListener("resize", update);
+      window.removeEventListener("resize", update);
+      window.removeEventListener("orientationchange", update);
+    };
+  }, []);
+  return h;
 }
 
 // ─── Icons (Lucide-style inline SVG, matching the repo's icon convention) ─────
