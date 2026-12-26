@@ -1044,7 +1044,7 @@ export default function DesignViewer({
           canvasRef.current?.clearRegionFills();
           setEffectivePalette(design.palette);
         }}
-        canUndo={!!recolor.past.length}
+        canUndo={!!recolor.past.length || regionFillHistoryRef.current.length > 0}
         canRedo={!!recolor.future.length}
         hasChanges={hasChanges}
         canSave={canSave}
