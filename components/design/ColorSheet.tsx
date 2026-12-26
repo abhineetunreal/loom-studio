@@ -235,11 +235,12 @@ export default function ColorSheet({
                   </span>
                 )}
               </span>
-              {!isDemo && (
-                <span className={`text-[11px] leading-[14px] text-center w-full truncate ${isSelected ? "font-semibold text-cb-primary" : "text-cb-secondary"}`}>
-                  {yarn.code}
-                </span>
-              )}
+              {/* Approved users see the yarn code; the sample/demo tier shows a
+                  friendly colour name instead (codes are gated until approval).
+                  The label is always present so rows keep the Figma's height. */}
+              <span className={`h-3.5 text-[11px] leading-[14px] text-center w-full truncate ${isSelected ? "font-semibold text-cb-primary" : "text-cb-secondary"}`}>
+                {isDemo ? colourName(yarn.hex) : yarn.code}
+              </span>
             </button>
           );
         })}
