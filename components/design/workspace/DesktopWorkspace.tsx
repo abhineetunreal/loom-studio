@@ -35,6 +35,11 @@ import { ThreeDView } from "./RugViews";
 import { RoomView, type RugPlacement } from "./RoomView";
 import { SwatchRow, RoomColours, YourRugCard, SavedRooms } from "./RoomPanel";
 import { RegionalPanel, type PickedRegion } from "./RegionalPanel";
+import { MoodPanel, type Mood } from "./MoodPanel";
+import { CropOverlay, type CropRect } from "./CropOverlay";
+import { roomColourName } from "./roomPhotos";
+import type { WooProduct } from "@/lib/woo-product";
+import { generateColorways, hashSeed } from "@/lib/workspace-colorways";
 import { readCurrentRoom, readSavedRooms, setCurrentRoom, removeSavedRoom, prepareRoomFile, sampleRoomColours, type SavedRoom, type RoomColour } from "./roomPhotos";
 import { renderPreview } from "./useDesignPixels";
 import { useDesignPixels } from "./useDesignPixels";
@@ -115,6 +120,11 @@ type Props = {
   savedRegionFills?: { seedX: number; seedY: number; newYarnId: string; newYarnCode?: string; material?: string }[];
   yarnLibraryName: string;
   customerName?: string;
+  /** Website product matched by the design's SKU — drives price + Place Order on the mood screen. */
+  product?: WooProduct | null;
+  websiteUrl?: string;
+  /** Open straight in the Colour Studio (full editor) instead of "Pick a mood". */
+  startInStudio?: boolean;
 };
 
 export default function DesktopWorkspace({
@@ -126,6 +136,9 @@ export default function DesktopWorkspace({
   savedRegionFills = [],
   yarnLibraryName,
   customerName,
+  product = null,
+  websiteUrl,
+  startInStudio = false,
 }: Props) {
   const canvasRef = useRef<RecolorCanvasHandle>(null);
 
@@ -159,6 +172,17 @@ export default function DesktopWorkspace({
   // the small step chip brings it back.
   const [stepsHidden, setStepsHidden] = useState(false);
 
+  // Customise has two screens: "Pick a mood" (frame 3) first, then the Colour Studio (frames 4–17).
+  const [screen, setScreen] = useState<"mood" | "studio">(startInStudio ? "studio" : "mood");
+  const [moodId, setMoodId] = useState("original");
+  const [sizeIndex, setSizeIndex] = useState(0);
+  const [placing, setPlacing] = useState(false);
+  const [orderNote, setOrderNote] = useState<string | null>(null);
+
+  // Crop / zoom: a viewport over the rug, preview only (frame 13).
+  const [viewport, setViewport] = useState<CropRect | null>(null);
+  const [cropDraft, setCropDraft] = useState<CropRect | null>(null);
+
   // Rug box: measured from the stage and given explicit pixels, so it always
   // fills the available height and the engine redraws once per resize burst
   // (browser zoom fires many resize events in quick succession).
@@ -173,7 +197,8 @@ export default function DesktopWorkspace({
       const w = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
       const h = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
       if (w <= 0 || h <= 0) return;
-      const aspect = design.width / design.height;
+      const vp = viewport;
+      const aspect = (design.width * (vp?.w ?? 1)) / (design.height * (vp?.h ?? 1));
       let bw = h * aspect, bh = h;
       if (bw > w) { bw = w; bh = w / aspect; }
       setRugBox((prev) => (prev && Math.abs(prev.w - bw) < 1 && Math.abs(prev.h - bh) < 1 ? prev : { w: Math.floor(bw), h: Math.floor(bh) }));
@@ -185,7 +210,7 @@ export default function DesktopWorkspace({
     ro.observe(el);
     fit();
     return () => { ro.disconnect(); if (t) clearTimeout(t); };
-  }, [design.width, design.height, stepsHidden]);
+  }, [design.width, design.height, stepsHidden, viewport, screen]);
   const stepsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hideStepsSoon = (ms: number) => {
     if (stepsTimer.current) clearTimeout(stepsTimer.current);
@@ -347,7 +372,8 @@ export default function DesktopWorkspace({
   /** Design-pixel coordinates + the colour under a pointer event on the rug box. */
   const rugPoint = (e: React.PointerEvent | React.MouseEvent) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+    let fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+    if (viewport) { fx = viewport.x + fx * viewport.w; fy = viewport.y + fy * viewport.h; }
     const pxs = nativePixels ?? smallPixels;
     if (fx < 0 || fy < 0 || fx >= 1 || fy >= 1 || !pxs) return null;
     const sx = Math.floor(fx * pxs.width), sy = Math.floor(fy * pxs.height);
@@ -415,7 +441,8 @@ export default function DesktopWorkspace({
   };
 
   const handleUndo = () => (panelTab === "regional" && fills.length ? undoLastFill() : dispatch({ type: "undo" }));
-  const handleReset = () => { dispatch({ type: "reset" }); clearFills(); };
+  const handleReset = () => {
+    setViewport(null); setCropDraft(null); dispatch({ type: "reset" }); clearFills(); };
 
   const smallPixels = useDesignPixels(imageUrl, design.width, design.height);
   // Full-resolution copy for naming the area under the pointer (the fill runs at native resolution).
@@ -554,6 +581,91 @@ export default function DesktopWorkspace({
     return `${location.origin}/designs/${designId}?colorway=${id}&v=2`;
   };
 
+  // Curated colourways for "Pick a mood": Original + three generated for this
+  // design, seeded by its id so they are the same on every visit.
+  const moods: Mood[] = useMemo(() => {
+    if (rows.length === 0 || libraryYarns.length === 0) return [];
+    const colsOf = (m: Record<string, YarnOption | null>) => rows.slice(0, 5).map((r) => m[r.hex]?.hex ?? r.hex);
+    const out: Mood[] = [{ id: "original", name: "Original", map: Object.fromEntries(Object.entries(initialColorMap).filter(([, y]) => y)) as Record<string, YarnOption>, cols: colsOf(initialColorMap) }];
+    const plan: { style: "slight" | "tone" | "full"; adj: string }[] = [
+      { style: "slight", adj: "Sun-faded" }, { style: "tone", adj: "Coastal" }, { style: "full", adj: "Bold" },
+    ];
+    const seen = new Set<string>(["Original"]);
+    plan.forEach((p, i) => {
+      const [m] = generateColorways(p.style, 1, rows, initialColorMap, libraryYarns, new Set(), hashSeed(`${designId}:${p.style}:${i}`));
+      if (!m) return;
+      const dominant = m[rows[0].hex]?.hex ?? rows[0].hex;
+      let name = `${p.adj} ${roomColourName(dominant)}`;
+      if (seen.has(name)) name = `${name} ${i + 1}`;
+      seen.add(name);
+      out.push({ id: p.style, name, map: m, cols: colsOf(m) });
+    });
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows.length, libraryYarns.length, designId]);
+
+  const selectMood = (m: Mood) => {
+    setMoodId(m.id);
+    applyScheme(m.map, "mood");
+  };
+  const moodName = moods.find((m) => m.id === moodId)?.name ?? "Original";
+
+  const placeOrder = async () => {
+    setOrderNote(null);
+    if (!product) { setRequestOpen(true); return; }
+    if (!customerName) { setOrderNote("Sign in to place an order — your colourway is kept with it."); return; }
+    const size = product.sizes[Math.min(sizeIndex, product.sizes.length - 1)];
+    setPlacing(true);
+    try {
+      const link = await createShareLink();
+      const params = new URLSearchParams({
+        "add-to-cart": String(size.variationId || product.productId),
+        quantity: "1",
+        cb_colourway: link,
+        cb_colourway_name: `${design.name} · ${moodName}`,
+      });
+      const url = `${(websiteUrl ?? "").replace(/\/$/, "")}/cart/?${params.toString()}`;
+      // Inside the website's iframe the cart lives in the parent page; a user click lets us navigate it.
+      if (window.top && window.top !== window) {
+        try { window.top.location.href = url; } catch { window.open(url, "_blank", "noopener"); }
+      } else {
+        window.location.href = url;
+      }
+    } catch (e) {
+      setOrderNote(e instanceof Error ? e.message : "Couldn't start the order");
+    } finally {
+      setPlacing(false);
+    }
+  };
+
+  // Crop / zoom helpers
+  const zoomPct = viewport ? Math.round(100 / Math.max(viewport.w, viewport.h)) : 100;
+  const setZoom = (pct: number) => {
+    const z = Math.min(400, Math.max(100, pct));
+    if (z === 100) { setViewport(null); return; }
+    const w = 1 / (z / 100);
+    const c = viewport ? { x: viewport.x + viewport.w / 2, y: viewport.y + viewport.h / 2 } : { x: 0.5, y: 0.5 };
+    const x = Math.min(Math.max(0, c.x - w / 2), 1 - w), y = Math.min(Math.max(0, c.y - w / 2), 1 - w);
+    setViewport({ x, y, w, h: w });
+  };
+  const toggleCrop = () => {
+    if (cropDraft) {
+      // Apply: compose the draft with whatever is already shown.
+      const v = viewport ?? { x: 0, y: 0, w: 1, h: 1 };
+      const next = { x: v.x + cropDraft.x * v.w, y: v.y + cropDraft.y * v.h, w: cropDraft.w * v.w, h: cropDraft.h * v.h };
+      setViewport(next.w > 0.999 && next.h > 0.999 ? null : next);
+      setCropDraft(null);
+    } else {
+      setCropDraft({ x: 0.08, y: 0.08, w: 0.84, h: 0.84 });
+    }
+  };
+  useEffect(() => {
+    if (!cropDraft) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setCropDraft(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [cropDraft]);
+
   // Snapshot of the live canvas for the 3D / room views; refreshed on changes.
   useEffect(() => {
     if (view === "top" || !ready) return;
@@ -684,18 +796,40 @@ export default function DesktopWorkspace({
               <ViewTab active={view === "3d"} icon={<I.Box />} label="3D view" onClick={() => changeView("3d")} disabled={!ready} />
               <ViewTab active={view === "room"} icon={<I.Sofa />} label="In my room" onClick={() => changeView("room")} disabled={!ready} />
             </div>
-            <button
-              onClick={() => setCompareOpen(true)}
-              className="ml-auto bg-cb-surface flex gap-2 h-10 items-center px-4 rounded-[20px] text-[13px] font-medium text-cb-primary hover:bg-cb-surface-muted"
-            >
-              <I.Columns />
-              Compare ({compareChosen.size})
-            </button>
+            <div className="ml-auto flex items-center gap-2 relative">
+              {screen === "mood" && (
+                <button
+                  onClick={() => setSaveOpen((v) => !v)}
+                  className="bg-cb-surface flex gap-2 h-10 items-center px-4 rounded-[20px] text-[13px] font-medium text-cb-primary hover:bg-cb-surface-muted"
+                >
+                  <I.Heart /> Save
+                </button>
+              )}
+              <button
+                onClick={() => setCompareOpen(true)}
+                className="bg-cb-surface flex gap-2 h-10 items-center px-4 rounded-[20px] text-[13px] font-medium text-cb-primary hover:bg-cb-surface-muted"
+              >
+                <I.Columns />
+                Compare ({compareChosen.size})
+              </button>
+              {screen === "mood" && saveOpen && (
+                <SaveToBoard
+                  designName={design.name}
+                  preview={smallPixels ? renderPreview(smallPixels, colorMap) : null}
+                  onSave={saveColorway}
+                  onClose={() => setSaveOpen(false)}
+                />
+              )}
+            </div>
           </div>
 
           {/* Hint · 18 high */}
           <p className="text-center text-[13px] leading-[18px] text-cb-secondary shrink-0 h-[18px] truncate">
-            {view === "3d"
+            {cropDraft
+              ? "Drag the corners to crop what you see — press Crop again to apply, Esc to cancel"
+              : screen === "mood" && view === "top"
+              ? "Click on a colourway to preview it on the rug"
+              : view === "3d"
               ? "A perspective view of your rug as it is right now — drag to turn it"
               : view === "room"
               ? !roomPhoto
@@ -723,11 +857,18 @@ export default function DesktopWorkspace({
           {/* Rug stage · takes the height left over; rug centred, scales to fit, never cropped */}
           <div ref={stageRef} className="flex-1 min-h-0 relative flex items-center justify-center">
             <div
-              className="relative [&>div:first-child]:absolute [&>div:first-child]:inset-0"
+              className="relative overflow-hidden"
               style={view === "room" ? { width: "100%", height: "100%" } : rugBox ? { width: rugBox.w, height: rugBox.h } : { height: "100%", aspectRatio: `${design.width} / ${design.height}`, maxWidth: "100%" }}
               onClickCapture={onRugClickCapture}
               onPointerMove={(e) => { if (panelTab === "regional" && view === "top") { const p = rugPoint(e); setHoverRegion(p ? { hex: p.hex, x: p.cx, y: p.cy } : null); } }}
               onPointerLeave={() => setHoverRegion(null)}
+            >
+            {cropDraft && view === "top" && <CropOverlay rect={cropDraft} onChange={setCropDraft} />}
+            <div
+              className="absolute [&>div:first-child]:absolute [&>div:first-child]:inset-0"
+              style={viewport && view === "top"
+                ? { left: `${(-viewport.x / viewport.w) * 100}%`, top: `${(-viewport.y / viewport.h) * 100}%`, width: `${100 / viewport.w}%`, height: `${100 / viewport.h}%` }
+                : { inset: 0 }}
             >
               <RecolorCanvas
                 ref={canvasRef}
@@ -770,6 +911,7 @@ export default function DesktopWorkspace({
                   Loading…
                 </div>
               )}
+            </div>
               {/* Region tooltip (199:31572) */}
               {panelTab === "regional" && view === "top" && hoverRegion && (
                 <div
@@ -794,29 +936,40 @@ export default function DesktopWorkspace({
 
           {/* Controls · 48 each · two rows 12 apart; one row on short windows that are ≥1280 wide */}
           <div className="shrink-0 self-center flex flex-col items-center gap-3 [@media(max-height:859px)_and_(min-width:1280px)]:flex-row">
+            {screen === "studio" && (
             <div className="bg-white shadow-card flex gap-3 items-center h-12 px-[15px] rounded-lg">
               <ModeBtn active={mode === "manual"} icon={<I.Pencil />} label="Manual" onClick={() => changeMode("manual")} />
               <ModeBtn active={mode === "auto"} icon={<I.Wand />} label="Auto" onClick={() => changeMode("auto")} />
               <ModeBtn active={mode === "ask"} icon={<I.Sparkles />} label="Ask Ai" onClick={() => changeMode("ask")} />
             </div>
+            )}
             <div className="bg-white shadow-card flex gap-0.5 h-12 items-center px-1.5 rounded-lg">
               <IconBtn disabled={state.past.length === 0 && fills.length === 0} onClick={handleUndo}><I.Undo /></IconBtn>
               <IconBtn disabled={state.future.length === 0} onClick={() => dispatch({ type: "redo" })}><I.Redo /></IconBtn>
               <span className="w-px h-5 bg-cb-border-default mx-0.5" />
               <TextBtn onClick={handleReset}><I.RotateCcw /> Reset</TextBtn>
-              <TextBtn disabled><I.Crop /> Crop</TextBtn>
+              <TextBtn onClick={toggleCrop} disabled={view !== "top"} active={!!cropDraft}><I.Crop /> Crop</TextBtn>
               <div className="bg-white shadow-card flex gap-0.5 h-12 items-center px-1.5 rounded-[24px] -mr-1.5">
-                <IconBtn disabled><I.Minus /></IconBtn>
-                <span className="text-[13px] font-medium w-11 text-center">100%</span>
-                <IconBtn disabled><I.Plus /></IconBtn>
+                <IconBtn disabled={zoomPct <= 100 || view !== "top"} onClick={() => setZoom(zoomPct - 25)}><I.Minus /></IconBtn>
+                <span className="text-[13px] font-medium w-11 text-center">{zoomPct}%</span>
+                <IconBtn disabled={zoomPct >= 400 || view !== "top"} onClick={() => setZoom(zoomPct + 25)}><I.Plus /></IconBtn>
               </div>
             </div>
           </div>
+
+          {/* Design Studio banner (16:2715) · mood screen only */}
+          {screen === "mood" && (
+            <div className="shrink-0 bg-cb-action rounded-lg px-8 h-[65px] flex items-center justify-between gap-6">
+              <p className="text-white text-xl font-semibold truncate">Have something more specific in mind?</p>
+              <button onClick={() => setScreen("studio")} className="shrink-0 h-[33px] w-[161px] rounded bg-white text-cb-primary text-sm font-semibold hover:bg-cb-page">Colour Studio</button>
+            </div>
+          )}
         </div>
 
         {/* Right panel */}
         <div className="w-[360px] min-[1280px]:w-[400px] min-[1440px]:w-[440px] shrink-0 bg-cb-surface border-l border-cb-border-default flex flex-col h-full">
           {/* Account bar */}
+          {screen === "studio" && (
           <div className="relative h-16 shrink-0 border-b border-cb-border-default flex items-center gap-2 px-6">
             <div className="flex-1 flex items-center gap-2 min-w-0">
               <div className="size-7 rounded-full bg-cb-clay text-white flex items-center justify-center text-[13px] font-semibold shrink-0">
@@ -863,8 +1016,36 @@ export default function DesktopWorkspace({
             )}
           </div>
 
+          )}
+
           {/* Panel content */}
-          {mode === "ask" ? (
+          {screen === "mood" ? (
+            <MoodPanel
+              designName={design.name}
+              moods={moods}
+              selectedId={moodId}
+              onSelect={selectMood}
+              product={product}
+              sizeIndex={sizeIndex}
+              onSizeIndex={setSizeIndex}
+              onSaveForLater={() => setSaveOpen(true)}
+              onPlaceOrder={placeOrder}
+              placing={placing}
+              note={orderNote}
+              onFeedback={() => setRequestOpen(true)}
+              describe={
+                <AskAiPanel
+                  designName={design.name}
+                  rows={rows.map((r) => ({ hex: r.hex, name: rowName(r.hex), percentage: r.percentage }))}
+                  colorMap={colorMap}
+                  yarns={yarns}
+                  locked={locked}
+                  pixels={smallPixels}
+                  onApply={(m) => { applyScheme(m, "ask-ai"); setMoodId("custom"); }}
+                />
+              }
+            />
+          ) : mode === "ask" ? (
             <AskAiPanel
               designName={design.name}
               rows={rows.map((r) => ({ hex: r.hex, name: rowName(r.hex), percentage: r.percentage }))}
@@ -1156,7 +1337,7 @@ export default function DesktopWorkspace({
           )}
 
           {/* Order bar */}
-          {mode !== "ask" && (
+          {screen === "studio" && mode !== "ask" && (
             <div className="h-20 shrink-0 border-t border-cb-border-default flex items-center px-6">
               <button
                 onClick={() => setRequestOpen(true)}
@@ -1246,12 +1427,12 @@ function IconBtn({ children, onClick, disabled }: { children: React.ReactNode; o
   );
 }
 
-function TextBtn({ children, onClick, disabled }: { children: React.ReactNode; onClick?: () => void; disabled?: boolean }) {
+function TextBtn({ children, onClick, disabled, active }: { children: React.ReactNode; onClick?: () => void; disabled?: boolean; active?: boolean }) {
   return (
     <button
       onClick={onClick}
       disabled={disabled}
-      className={`h-9 px-3.5 rounded-lg flex items-center gap-2 text-[14px] font-semibold text-cb-primary hover:bg-cb-surface-muted ${
+      className={`h-9 px-3.5 rounded-lg flex items-center gap-2 text-[14px] font-semibold text-cb-primary hover:bg-cb-surface-muted ${active ? "bg-cb-surface-selected" : ""} ${
         disabled ? "opacity-35 cursor-not-allowed hover:bg-transparent" : ""
       }`}
     >

@@ -8,6 +8,7 @@ import { getCurrentTenant } from "@/lib/tenant";
 import { getTenantYarns, getTenantColorLookup } from "@/lib/design-data";
 import DesignViewer from "@/components/design/DesignViewer";
 import DesktopWorkspace from "@/components/design/workspace/DesktopWorkspace";
+import { getWooProductBySku } from "@/lib/woo-product";
 import ViewerSwitch from "@/components/design/ViewerSwitch";
 import type { ResolvedPreset } from "@/components/design/DesignViewer";
 import { resolveDesignImageUrl } from "@/lib/design-urls";
@@ -42,12 +43,12 @@ function loadRenderedLookup(): Map<string, string> {
 
 type Props = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ colorway?: string; preset?: string; library?: string; v?: string }>;
+  searchParams: Promise<{ colorway?: string; preset?: string; library?: string; v?: string; studio?: string }>;
 };
 
 export default async function DesignPage({ params, searchParams }: Props) {
   const { id } = await params;
-  const { colorway: colorwayId, preset: presetRaw, library: libraryParam, v: viewVersion } = await searchParams;
+  const { colorway: colorwayId, preset: presetRaw, library: libraryParam, v: viewVersion, studio: studioParam } = await searchParams;
 
   // Resolve tenant first (cached after first call) so the yarn query can be scoped.
   const tenant = await getCurrentTenant();
@@ -275,6 +276,10 @@ export default async function DesignPage({ params, searchParams }: Props) {
       ? `${tenant.websiteUrl}/product-by-sku/${encodeURIComponent(design.externalSku)}`
       : undefined;
 
+  // Price + Place Order on the "Pick a mood" screen come from the website product matched by SKU.
+  const product =
+    tenant?.websiteUrl && design.externalSku ? await getWooProductBySku(tenant.websiteUrl, design.externalSku) : null;
+
   const desktopTool = (
     <DesktopWorkspace
       key={`${design.id}-v2`}
@@ -290,6 +295,9 @@ export default async function DesignPage({ params, searchParams }: Props) {
       savedRegionFills={savedOperations?.regionFills ?? []}
       yarnLibraryName={tenant?.displayName ?? tenant?.name ?? ""}
       customerName={(session?.user?.user_metadata?.full_name as string | undefined) ?? session?.user?.email ?? undefined}
+      product={product}
+      websiteUrl={tenant?.websiteUrl ?? undefined}
+      startInStudio={studioParam === "1" || !!colorwayId}
     />
   );
 

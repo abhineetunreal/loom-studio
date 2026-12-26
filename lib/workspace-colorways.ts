@@ -33,7 +33,26 @@ const hueDiff = (a: number, b: number) => {
   const d = Math.abs(a - b) % 360;
   return d > 180 ? 360 - d : d;
 };
-const rnd = (n: number) => Math.floor(Math.random() * n);
+let random: () => number = Math.random;
+const rnd = (n: number) => Math.floor(random() * n);
+
+/** mulberry32 — a small seeded generator, so curated colourways are the same on every visit. */
+function seeded(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function hashSeed(s: string) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
 const pick = <T,>(arr: T[]) => arr[rnd(arr.length)];
 
 function nearest(target: Lab, pool: YL[], exclude: Set<string>, n = 1): YL[] {
@@ -51,8 +70,10 @@ export function generateColorways(
   rows: Row[],
   currentMap: Record<string, YarnOption | null>,
   yarns: YarnOption[],
-  locked: Set<string>
+  locked: Set<string>,
+  rngSeed?: number
 ): Record<string, YarnOption>[] {
+  random = rngSeed === undefined ? Math.random : seeded(rngSeed);
   const pool = withLab(yarns);
   if (pool.length === 0 || rows.length === 0) return [];
   const byId = new Map(pool.map((y) => [y.id, y]));
