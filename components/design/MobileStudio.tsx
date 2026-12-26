@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import CanvasZone from "./CanvasZone";
-import YarnPicker from "./YarnPicker";
+import ColorSheet from "./ColorSheet";
 import BottomSheet from "./BottomSheet";
 import type { RecolorCanvasHandle, RegionFillDelta, RegionUndoDelta } from "./RecolorCanvas";
 import type { CropRect } from "./CropOverlay";
@@ -203,8 +203,8 @@ export default function MobileStudio({
         {!colorwayLoading && (
           <p className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-20 w-[min(88%,328px)] text-center text-[13px] font-medium text-cb-secondary">
             {hasChanges
-              ? "Tap a colour to change it everywhere on the rug"
-              : "Tap a colour on the rug to recolour it"}
+              ? "Tap a dot to change that colour everywhere on the rug"
+              : "Tap a dot to recolour that colour"}
           </p>
         )}
 
@@ -216,6 +216,8 @@ export default function MobileStudio({
             colorMap={colorMap}
             selectedHex={selectedHex}
             onColorPick={(hex) => onSelectColor(hex)}
+            showColorDots
+            onDotTap={(hex) => onSelectColor(hex)}
             canvasRef={canvasRef}
             onUndo={onUndo}
             onRedo={onRedo}
@@ -270,13 +272,14 @@ export default function MobileStudio({
         </button>
       </div>
 
-      {/* ── Colour picker (interim — redesigned sheet lands in PR2) ── */}
+      {/* ── Colour picker — half-height sheet, rug stays visible above ── */}
       {selectedHex && pickerEntry && (
-        <YarnPicker
+        <ColorSheet
+          open
           yarns={yarns}
           targetEntry={pickerEntry}
           currentYarn={colorMap[selectedHex] ?? lookupRegionYarn(selectedHex) ?? null}
-          onPick={onYarnPick}
+          onApply={onYarnPick}
           onClose={onPickerClose}
           tierInfo={tierInfo}
           yarnLibraryName={yarnLibraryName}

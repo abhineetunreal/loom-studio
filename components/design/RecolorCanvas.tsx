@@ -171,6 +171,15 @@ export type RegionUndoDelta = {
   removedRgb: number;
 };
 
+/** A representative on-colour point for one palette hex, used to place the
+ *  mobile colour dots. Coordinates are in native (source-image) pixels. */
+export type RegionAnchor = {
+  hex: string;
+  x: number;
+  y: number;
+  percentage: number;
+};
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export type RecolorCanvasHandle = {
@@ -203,6 +212,12 @@ export type RecolorCanvasHandle = {
   clearRegionFills: () => void;
   /** Add a hex value to the valid click-pick set (called when region fills introduce new colors). */
   addToPaletteHexSet: (hex: string) => void;
+  /**
+   * Returns one representative on-colour anchor per palette hex (centroid snapped
+   * to the nearest actual pixel of that colour). Used to place the mobile colour
+   * dots. Empty until the source pixels have loaded.
+   */
+  getRegionAnchors: () => RegionAnchor[];
   /**
    * Returns a data URL of the cropped region from the current rendered canvas
    * (with all recoloring and texture applied).
@@ -403,6 +418,54 @@ const RecolorCanvas = forwardRef<RecolorCanvasHandle, Props>(function RecolorCan
     },
     addToPaletteHexSet(hex: string) {
       paletteHexSet.current.add(hex);
+    },
+    getRegionAnchors(): RegionAnchor[] {
+      const pixels = originalPixels.current;
+      if (!pixels) return [];
+      const n = width * height;
+      // packed RGB int → palette meta (ignore pixels that aren't a palette colour,
+      // e.g. anti-aliased edges)
+      const paletteInts = new Map<number, { hex: string; percentage: number }>();
+      for (const e of palette) {
+        const { r, g, b } = hexToRgb(e.hex);
+        paletteInts.set((r << 16) | (g << 8) | b, { hex: e.hex, percentage: e.percentage });
+      }
+      // Pass 1 — accumulate centroid of each colour's pixels.
+      const acc = new Map<number, { sx: number; sy: number; count: number }>();
+      for (let idx = 0, p = 0; idx < n; idx++, p += 4) {
+        if (pixels[p + 3] === 0) continue;
+        const key = (pixels[p] << 16) | (pixels[p + 1] << 8) | pixels[p + 2];
+        if (!paletteInts.has(key)) continue;
+        const x = idx % width;
+        const y = (idx / width) | 0;
+        const a = acc.get(key);
+        if (a) { a.sx += x; a.sy += y; a.count++; }
+        else acc.set(key, { sx: x, sy: y, count: 1 });
+      }
+      const best = new Map<number, { cx: number; cy: number; bx: number; by: number; bd: number }>();
+      for (const [key, a] of acc) {
+        const cx = a.sx / a.count;
+        const cy = a.sy / a.count;
+        best.set(key, { cx, cy, bx: Math.round(cx), by: Math.round(cy), bd: Infinity });
+      }
+      // Pass 2 — snap each anchor to the nearest actual pixel of its colour, so a
+      // dot never lands in a hole (e.g. a border colour whose centroid is mid-rug).
+      for (let idx = 0, p = 0; idx < n; idx++, p += 4) {
+        if (pixels[p + 3] === 0) continue;
+        const key = (pixels[p] << 16) | (pixels[p + 1] << 8) | pixels[p + 2];
+        const b = best.get(key);
+        if (!b) continue;
+        const x = idx % width;
+        const y = (idx / width) | 0;
+        const d = (x - b.cx) * (x - b.cx) + (y - b.cy) * (y - b.cy);
+        if (d < b.bd) { b.bd = d; b.bx = x; b.by = y; }
+      }
+      const out: RegionAnchor[] = [];
+      for (const [key, b] of best) {
+        const meta = paletteInts.get(key)!;
+        out.push({ hex: meta.hex, x: b.bx, y: b.by, percentage: meta.percentage });
+      }
+      return out;
     },
     getCroppedSnapshot(
       cropRect: { x: number; y: number; w: number; h: number },

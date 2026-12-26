@@ -2,7 +2,7 @@
 
 import { useRef, useState, useEffect, useCallback } from "react";
 import SignInLink from "@/components/SignInLink";
-import RecolorCanvas, { type RecolorCanvasHandle, type RegionFillDelta, type RegionUndoDelta } from "./RecolorCanvas";
+import RecolorCanvas, { type RecolorCanvasHandle, type RegionAnchor, type RegionFillDelta, type RegionUndoDelta } from "./RecolorCanvas";
 import CropOverlay, { type CropRect } from "./CropOverlay";
 import { textureShader } from "@/lib/texture-shader";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
@@ -75,6 +75,11 @@ type Props = {
    *  "mobile" renders a chromeless, full-bleed canvas with a compact floating
    *  edit pill — used by the canvas-first MobileStudio. */
   layout?: "desktop" | "mobile";
+  /** When true, draws a tappable colour dot on each palette colour and a plain
+   *  tap on the rug no longer picks a colour — only the dots open the picker. */
+  showColorDots?: boolean;
+  /** Called when a colour dot is tapped (hex of that palette colour). */
+  onDotTap?: (hex: string) => void;
 };
 
 function clampPan(
@@ -103,6 +108,8 @@ export default function CanvasZone({
   colorMap,
   selectedHex,
   onColorPick,
+  showColorDots,
+  onDotTap,
   canvasRef,
   onUndo,
   onRedo,
@@ -443,7 +450,9 @@ export default function CanvasZone({
       // It's a tap — dispatch to the correct handler based on mode
       if (mode === "region") {
         canvasRef.current?.regionFillAt(e.clientX, e.clientY);
-      } else {
+      } else if (!showColorDots) {
+        // Dots mode: only the colour dots open the picker, so a bare tap on the
+        // rug does nothing (it still pans when zoomed in, via handlePointerMove).
         canvasRef.current?.pickColorAt(e.clientX, e.clientY);
       }
     }
@@ -525,6 +534,18 @@ export default function CanvasZone({
     setPan(clamped);
   }
 
+  // ── Colour dots (mobile) ──────────────────────────────────────────────────
+  // Anchors are computed once from the source pixels after the first render.
+  const [dotAnchors, setDotAnchors] = useState<RegionAnchor[]>([]);
+  useEffect(() => { setDotAnchors([]); }, [design.imageUrl]); // reset on design change
+  // Significant colours only, largest first, capped — matches the Figma's ~6 dots.
+  const colorDots = showColorDots
+    ? [...dotAnchors]
+        .filter((a) => a.percentage >= 1)
+        .sort((a, b) => b.percentage - a.percentage)
+        .slice(0, 8)
+    : [];
+
   return (
     <div className={`flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden ${layout === "mobile" ? "bg-cb-page" : "bg-[#e8e5dd]"}`}>
       {/* Save Scale toast */}
@@ -571,7 +592,13 @@ export default function CanvasZone({
                 swatchScale={dSwatchScale}
                 yarnScaleOverrides={savedYarnScales}
                 sharpenStrength={dSharpenStrength}
-                onRenderComplete={() => { setIsLoading(false); onRenderComplete?.(); }}
+                onRenderComplete={() => {
+                  setIsLoading(false);
+                  if (showColorDots) {
+                    setDotAnchors((prev) => prev.length ? prev : (canvasRef.current?.getRegionAnchors() ?? []));
+                  }
+                  onRenderComplete?.();
+                }}
                 mode={mode}
                 fillYarn={selectedFillYarn ?? undefined}
                 onRegionFillDelta={onRegionFillDelta}
@@ -589,6 +616,48 @@ export default function CanvasZone({
                 onPointerMove={handlePointerMoveWithState}
                 onPointerUp={handlePointerUpWithState}
               />
+            )}
+
+            {/* Colour dots — share the canvas wrapper transform so each dot
+                tracks its colour through pan/zoom. The container is
+                pointer-events-none (so the rug between dots still pans); each dot
+                button opts back in and sits above the pan overlay (z-10). */}
+            {colorDots.length > 0 && !isLoading && !colorwayLoading && (
+              <div
+                className="absolute z-20 pointer-events-none"
+                style={{
+                  left: "50%",
+                  top: "50%",
+                  transform: `translate(calc(-50% + ${pan.x}px), calc(-50% + ${pan.y}px))`,
+                  width: fitW * zoom,
+                  height: fitH * zoom,
+                }}
+              >
+                {colorDots.map((d) => {
+                  const active = selectedHex === d.hex;
+                  return (
+                    <button
+                      key={d.hex}
+                      type="button"
+                      onClick={() => onDotTap?.(d.hex)}
+                      aria-label={`Recolour this colour (${d.percentage.toFixed(0)}% of the rug)`}
+                      className="pointer-events-auto absolute flex items-center justify-center p-2"
+                      style={{
+                        left: `${(d.x / design.width) * 100}%`,
+                        top: `${(d.y / design.height) * 100}%`,
+                        transform: "translate(-50%, -50%)",
+                      }}
+                    >
+                      <span
+                        className={`block rounded-full border-2 border-white shadow-[0_2px_6px_rgba(48,26,31,0.35)] transition-transform ${
+                          active ? "scale-110 ring-2 ring-cb-action ring-offset-2 ring-offset-transparent" : ""
+                        }`}
+                        style={{ width: 30, height: 30, backgroundColor: d.hex }}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
             )}
 
             {/* Crop overlay — anchored to the canvas wrapper so it moves with pan/zoom */}
