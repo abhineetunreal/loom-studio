@@ -24,9 +24,10 @@ type Props = {
   onPlacement: (p: RugPlacement | null) => void;
   pins: RoomColour[];
   onChooseFile: (f: File | undefined) => void;
+  hasSavedRooms?: boolean;
 };
 
-export function RoomView({ snapshot, aspect, photo, placement, onPlacement, pins, onChooseFile }: Props) {
+export function RoomView({ snapshot, aspect, photo, placement, onPlacement, pins, onChooseFile, hasSavedRooms }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState<"file" | "rug" | null>(null);
@@ -76,7 +77,7 @@ export function RoomView({ snapshot, aspect, photo, placement, onPlacement, pins
           <button onClick={() => fileRef.current?.click()} className="h-12 px-5 rounded-lg bg-cb-action text-white text-sm font-semibold flex items-center gap-2 hover:bg-cb-action-hover">
             <I.ImageUp /> Choose a photo
           </button>
-          <p className="text-[13px] leading-[18px] text-cb-secondary">Or pick one of your saved rooms</p>
+          {hasSavedRooms && <p className="text-[13px] leading-[18px] text-cb-secondary">Or pick one of your saved rooms</p>}
         </div>
         {input}
       </div>

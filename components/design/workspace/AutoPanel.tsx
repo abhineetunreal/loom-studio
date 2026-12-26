@@ -29,7 +29,7 @@ export default function AutoPanel({
   onApply: (map: Record<string, YarnOption>) => void;
 }) {
   const libraries = useMemo(() => Array.from(new Set(yarns.map((y) => y.library ?? "Default"))).sort(), [yarns]);
-  const [style, setStyle] = useState<AutoStyle>("slight");
+  const [style, setStyle] = useState<AutoStyle>("full");
   const [library, setLibrary] = useState<string>(() => (libraries.includes(defaultLibrary) ? defaultLibrary : (libraries[0] ?? "")));
   const [results, setResults] = useState<{ map: Record<string, YarnOption>; preview: string }[]>([]);
   const [applied, setApplied] = useState<number | null>(null);

@@ -161,7 +161,7 @@ export default function DesignCatalogue({ designs }: Props) {
       </div>
 
       {/* ── Content ── */}
-      <div className="flex flex-col gap-4 lg:gap-7 w-full max-w-[1240px] mx-auto px-4 lg:px-[120px] pt-4 lg:pt-10 pb-28 lg:pb-12">
+      <div className="flex flex-col gap-4 lg:gap-7 w-full max-w-[1440px] mx-auto px-4 lg:px-[120px] pt-4 lg:pt-10 pb-28 lg:pb-12">
         {/* Title row */}
         <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3 lg:gap-4">
           <div className="flex flex-col gap-1 lg:gap-1.5">
