@@ -211,7 +211,19 @@ export default function CanvasZone({
       const entry = entries[0];
       if (!entry) return;
       const { width, height } = entry.contentRect;
-      setZoneSize({ w: width, h: height });
+      // Ignore transient zero/near-zero measurements. On mobile the browser's
+      // address bar hiding/showing (and ordinary reflows) briefly report a 0×0
+      // content box; letting that through would collapse `zoneW` to 0, unmount
+      // the canvas via the `zoneW > 0` guard, and re-run the whole pixel pass
+      // on remount — the "it loaded, now it's loading again" symptom. Latch the
+      // last good size instead, and only update on a real (≥1px) change to avoid
+      // sub-pixel ResizeObserver chatter re-rendering.
+      if (width < 1 || height < 1) return;
+      setZoneSize((prev) =>
+        Math.abs(prev.w - width) < 1 && Math.abs(prev.h - height) < 1
+          ? prev
+          : { w: width, h: height }
+      );
     });
     ro.observe(el);
     return () => ro.disconnect();
