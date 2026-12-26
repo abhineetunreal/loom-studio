@@ -204,6 +204,7 @@ export default function CanvasZone({
   const zoomRef = useRef(1);
   const panRef = useRef({ x: 0, y: 0 });
   const zoneSizeRef = useRef({ w: 0, h: 0 });
+  const focusRafRef = useRef(0); // RAF id for the auto-focus zoom animation
 
   // Sync state → refs
   useEffect(() => { zoomRef.current = zoom; }, [zoom]);
@@ -416,6 +417,7 @@ export default function CanvasZone({
   const isDraggingRef = useRef(false);
 
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    cancelAnimationFrame(focusRafRef.current); // user interaction overrides auto-focus
     e.currentTarget.setPointerCapture(e.pointerId);
     pointerStartRef.current = { x: e.clientX, y: e.clientY };
     isDraggingRef.current = false;
@@ -539,6 +541,79 @@ export default function CanvasZone({
   // Anchors are computed once from the source pixels after the first render.
   const [dotAnchors, setDotAnchors] = useState<RegionAnchor[]>([]);
   useEffect(() => { setDotAnchors([]); }, [design.imageUrl]); // reset on design change
+
+  // ── Auto-focus the tapped colour (mobile) ─────────────────────────────────
+  // When the colour sheet opens, zoom in and lift the rug so the selected dot
+  // sits in the band above the sheet; restore to the full view when it closes.
+  const dotAnchorsRef = useRef(dotAnchors);
+  useEffect(() => { dotAnchorsRef.current = dotAnchors; }, [dotAnchors]);
+
+  function animateViewTo(toZoom: number, toPan: { x: number; y: number }) {
+    cancelAnimationFrame(focusRafRef.current);
+    const fromZoom = zoomRef.current;
+    const fromPan = { ...panRef.current };
+    const start = performance.now();
+    const dur = 300;
+    const ease = (t: number) => 1 - Math.pow(1 - t, 3);
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / dur);
+      const e = ease(t);
+      const z = fromZoom + (toZoom - fromZoom) * e;
+      const px = fromPan.x + (toPan.x - fromPan.x) * e;
+      const py = fromPan.y + (toPan.y - fromPan.y) * e;
+      zoomRef.current = z;
+      panRef.current = { x: px, y: py };
+      setZoom(z);
+      setPan({ x: px, y: py });
+      if (t < 1) focusRafRef.current = requestAnimationFrame(step);
+    };
+    focusRafRef.current = requestAnimationFrame(step);
+  }
+
+  function focusSelectedDot(hex: string) {
+    const el = canvasAreaRef.current;
+    const { w: zW, h: zH } = zoneSizeRef.current;
+    if (!el || zW <= 0 || zH <= 0) return;
+    const anchor = dotAnchorsRef.current.find((a) => a.hex === hex);
+    if (!anchor) return;
+    const ar = design.width / design.height;
+    let fW: number, fH: number;
+    if (zW / zH > ar) { fH = zH; fW = zH * ar; } else { fW = zW; fH = zW / ar; }
+    const Z = 2.1; // focus zoom
+    const nx = anchor.x / design.width;
+    const ny = anchor.y / design.height;
+    // How much of the canvas area the (compact) sheet covers at the bottom.
+    const vh = window.visualViewport?.height ?? window.innerHeight;
+    const sheetH = Math.min(340, vh * 0.54);
+    const rect = el.getBoundingClientRect();
+    const overlap = Math.max(0, rect.bottom - (vh - sheetH));
+    const coverFrac = Math.min(0.75, overlap / Math.max(1, rect.height));
+    // Centre the dot in the visible band above the sheet.
+    const offsetY = -(coverFrac / 2) * zH;
+    let panX = -(nx - 0.5) * fW * Z;
+    let panY = offsetY - (ny - 0.5) * fH * Z;
+    const maxX = Math.max(0, (fW * Z - zW) / 2);
+    panX = Math.max(-maxX, Math.min(maxX, panX));
+    // Band-aware Y clamp: keep the rug covering the visible band (no gaps at the
+    // top or at the sheet edge) while letting it lift enough to raise low dots.
+    const panYMax = 0.5 * fH * Z - 0.5 * zH;
+    const panYMin = (0.5 - coverFrac) * zH - 0.5 * fH * Z;
+    if (panYMin <= panYMax) {
+      panY = Math.max(panYMin, Math.min(panYMax, panY));
+    } else {
+      const m = Math.max(0, (fH * Z - zH) / 2);
+      panY = Math.max(-m, Math.min(m, panY));
+    }
+    animateViewTo(Z, { x: panX, y: panY });
+  }
+
+  useEffect(() => {
+    if (layout !== "mobile" || !showColorDots) return;
+    if (selectedHex) focusSelectedDot(selectedHex);
+    else animateViewTo(1, { x: 0, y: 0 });
+    // focusSelectedDot reads live values via refs; re-run only on selection change
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedHex, layout, showColorDots]);
   // Significant colours, largest first. A dot is shown only if it clears every
   // already-shown dot by DOT_MIN_GAP on screen; dots hidden by crowding at the
   // current zoom reappear as you zoom in (display gaps grow with zoom).
