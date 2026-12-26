@@ -2,7 +2,7 @@
 /**
  * Plugin Name: CB Colourway → Cart
  * Description: Carries a Loom Studio colourway through add-to-cart, cart, checkout and the order, so the studio's "Place Order" lands in WooCommerce with the customer's colours attached.
- * Version: 1.2.0
+ * Version: 1.2.1
  *
  * Install: copy to wp-content/mu-plugins/cb-colourway-cart.php (no activation needed).
  *
@@ -45,7 +45,7 @@ add_action('wp_footer', function () {
     $name = $s['name'] ?: 'from the studio';
     $size = isset($_GET['attribute_size']) ? sanitize_text_field(wp_unslash($_GET['attribute_size'])) : '';
     ?>
-    <div id="cb-colourway-bar" style="position:sticky;bottom:0;z-index:60;background:#301b1f;color:#fff;font:500 14px/20px Figtree,system-ui,sans-serif;padding:12px 24px;display:flex;gap:16px;align-items:center;justify-content:center;flex-wrap:wrap">
+    <div id="cb-colourway-bar" style="position:fixed;left:0;right:0;bottom:60px;z-index:60;box-shadow:0 -4px 12px rgba(0,0,0,.15);background:#301b1f;color:#fff;font:500 14px/20px Figtree,system-ui,sans-serif;padding:12px 24px;display:flex;gap:16px;align-items:center;justify-content:center;flex-wrap:wrap">
       <span>Your colourway <strong><?php echo esc_html($name); ?></strong> from the Design Studio will be attached when you add this rug to the cart.</span>
       <a href="<?php echo esc_url($s['url']); ?>" target="_blank" rel="noopener" style="color:#e8c9a8;text-decoration:underline">View it</a>
       <button type="button" onclick="this.parentNode.remove()" aria-label="Dismiss" style="background:none;border:0;color:#fff;font-size:18px;cursor:pointer;line-height:1">&times;</button>
@@ -56,14 +56,17 @@ add_action('wp_footer', function () {
       var want = <?php echo wp_json_encode(preg_replace('/\s+/', '', str_replace(["\u2032", "\u2019"], "'", $size))); ?>;
       var tries = 0, t = setInterval(function(){
         tries++;
-        var btns = document.querySelectorAll('button');
+        var btns = document.querySelectorAll('button'), hit = null;
         for (var i = 0; i < btns.length; i++) {
           var txt = (btns[i].textContent || '').replace(/\s+/g, '').replace(/[\u2032\u2019]/g, "'");
-          if (txt.indexOf(want) === 0 && btns[i].getAttribute('aria-pressed') !== 'true') { btns[i].click(); clearInterval(t); return; }
-          if (txt.indexOf(want) === 0) { clearInterval(t); return; }
+          if (txt.indexOf(want) === 0) { hit = btns[i]; break; }
         }
-        if (tries > 20) clearInterval(t);
-      }, 150);
+        if (hit) {
+          if (hit.getAttribute('aria-pressed') === 'true' || hit.classList.contains('is-active') || hit.classList.contains('active')) { clearInterval(t); return; }
+          hit.click(); // keep trying until the theme marks it selected (its handlers may attach late)
+        }
+        if (tries > 30) clearInterval(t);
+      }, 200);
     })();
     </script>
     <?php endif;
