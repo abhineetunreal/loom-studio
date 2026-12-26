@@ -132,7 +132,7 @@ export default function AppShell({ designs, tierInfo, canUpload, user, tenant, p
 
       {isEmbedded ? (
         /* Embedded: host page provides branding + sign-in; keep only the mobile catalogue toggle */
-        <div className={`lg:hidden border-b border-stone-200 px-2 py-1.5 items-center shrink-0 bg-white z-10 ${isViewerPage ? "hidden md:flex" : "flex"}`}>
+        <div className={`lg:hidden border-b border-stone-200 px-2 py-1.5 items-center shrink-0 bg-white z-10 ${isViewerPage ? "hidden" : "flex"}`}>
           <button
             className="p-1.5 rounded-lg hover:bg-stone-100 text-stone-500 transition-colors"
             onClick={() => setMobileOpen(true)}
@@ -143,7 +143,7 @@ export default function AppShell({ designs, tierInfo, canUpload, user, tenant, p
           <span className="ml-2 text-xs text-stone-500">Designs</span>
         </div>
       ) : (
-      <header className={`border-b border-stone-200 px-4 py-3 items-center gap-3 shrink-0 bg-white z-10 ${isViewerPage ? "hidden md:flex" : "flex"}`}>
+      <header className={`border-b border-stone-200 px-4 py-3 items-center gap-3 shrink-0 bg-white z-10 ${isViewerPage ? "hidden lg:flex" : "flex"}`}>
         <button
           className="lg:hidden p-1.5 rounded-lg hover:bg-stone-100 text-stone-500 transition-colors"
           onClick={() => setMobileOpen(true)}
@@ -190,7 +190,7 @@ export default function AppShell({ designs, tierInfo, canUpload, user, tenant, p
             layout flow on load, it squeezes the canvas area and makes the rug
             render shrunk. Drop it below md on the viewer route; desktop and all
             other routes are untouched (display:contents = no extra wrapper). */}
-        <div className={isViewerPage ? "hidden md:contents" : "contents"}>
+        <div className={isViewerPage ? "hidden lg:contents" : "contents"}>
           <LeftPanel
             designs={designs}
             canUpload={canUpload}

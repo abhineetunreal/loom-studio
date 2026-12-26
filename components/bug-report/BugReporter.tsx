@@ -119,7 +119,7 @@ export default function BugReporter() {
       {/* Launcher */}
       <button
         onClick={() => { reset(); setOpen(true); }}
-        className={`fixed bottom-4 right-4 z-[9998] ${hideOnMobileBars ? "hidden md:flex" : "flex"} items-center gap-2 px-3.5 py-2 rounded-full bg-stone-900 text-white text-[13px] shadow-lg hover:bg-stone-800 transition-colors`}
+        className={`fixed bottom-4 right-4 z-[9998] ${hideOnMobileBars ? "hidden lg:flex" : "flex"} items-center gap-2 px-3.5 py-2 rounded-full bg-stone-900 text-white text-[13px] shadow-lg hover:bg-stone-800 transition-colors`}
         aria-label="Report a problem"
       >
         <BugIcon />

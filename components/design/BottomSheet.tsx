@@ -145,7 +145,7 @@ export default function BottomSheet({
   if (!open) return null;
 
   return (
-    <div className={`fixed inset-0 z-40 md:hidden ${interactBehind ? "pointer-events-none" : ""}`} aria-modal={!interactBehind} role="dialog">
+    <div className={`fixed inset-0 z-40 lg:hidden ${interactBehind ? "pointer-events-none" : ""}`} aria-modal={!interactBehind} role="dialog">
       {backdrop && (
         <div
           className={`absolute inset-0 bg-cb-primary/25 ${interactBehind ? "pointer-events-none" : ""}`}
@@ -154,7 +154,7 @@ export default function BottomSheet({
         />
       )}
       <div
-        className={`absolute inset-x-0 bottom-0 flex flex-col rounded-t-[20px] bg-cb-surface shadow-[0px_-4px_24px_0px_#301a1f1f] ${interactBehind ? "pointer-events-auto" : ""}`}
+        className={`absolute inset-x-0 bottom-0 flex flex-col rounded-t-[20px] bg-cb-surface shadow-[0px_-4px_24px_0px_#301a1f1f] md:inset-x-auto md:left-1/2 md:w-[560px] md:-translate-x-1/2 ${interactBehind ? "pointer-events-auto" : ""}`}
         style={{
           height,
           transition: dragging ? "none" : "height 0.22s cubic-bezier(0.32,0.72,0,1)",

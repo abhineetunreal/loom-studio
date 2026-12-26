@@ -1067,8 +1067,9 @@ export default function DesignViewer({
         onRequestColorway={() => setShowSubmissionForm(true)}
       />
 
-      {/* ── Desktop: three-column layout (unchanged) ── */}
-      <div className="hidden md:flex flex-row h-full overflow-hidden">
+      {/* ── Desktop (≥1024): three-column layout. Tablets (768–1023) get the
+          phone layout per the dev guide. ── */}
+      <div className="hidden lg:flex flex-row h-full overflow-hidden">
       {/* Zone B — canvas */}
       <CanvasZone
         design={design}

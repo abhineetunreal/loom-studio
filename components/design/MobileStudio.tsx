@@ -12,7 +12,8 @@ import type { DesignDetail, PaletteEntry, TierInfo, YarnOption } from "@/types";
 // ─── MobileStudio ───────────────────────────────────────────────────────────
 // Canvas-first mobile layout (Figma "Option 2 · Mobile version"). The rug fills
 // the screen; chrome lives in thin bars and on-demand sheets. Rendered by
-// DesignViewer behind `md:hidden`; desktop keeps its own three-column layout.
+// DesignViewer behind `lg:hidden` (phones + tablets to 1023, per the dev guide);
+// desktop (>=1024) keeps its own three-column layout.
 //
 // PR1 scope: the shell + Colours flow. Tapping a colour opens the existing
 // colour picker; the other rail tools, the top-menu tabs and Compare open
@@ -153,7 +154,7 @@ export default function MobileStudio({
     : null;
 
   return (
-    <div className="md:hidden flex flex-col h-full w-full bg-cb-page overflow-hidden">
+    <div className="lg:hidden flex flex-col h-full w-full bg-cb-page overflow-hidden">
       {/* ── Top bar ─────────────────────────────────────────────── */}
       <div className="shrink-0 bg-cb-surface">
         {/* Breadcrumb + account */}
