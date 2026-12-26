@@ -13,7 +13,7 @@ export const RUG_DRAG_TYPE = "application/x-cb-rug";
 
 export type RugPlacement = { x: number; y: number; w: number }; // fractions of the photo box
 
-const TILT = 58;
+const TILT = 70; // flat on the floor, as in 226:35798
 const PERSPECTIVE = 1200;
 
 type Props = {
@@ -51,7 +51,7 @@ export function RoomView({ snapshot, aspect, photo, placement, onPlacement, pins
     if (kind === "file") { onChooseFile(e.dataTransfer.files?.[0]); return; }
     if (kind === "rug" && boxRef.current) {
       const r = boxRef.current.getBoundingClientRect();
-      onPlacement({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, w: 0.62 });
+      onPlacement({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, w: 0.72 });
     }
   };
 

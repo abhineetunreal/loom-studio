@@ -423,7 +423,7 @@ export default function DesktopWorkspace({
 
   // A highlight belongs to Manual · Global · Top view; clear it when leaving.
   const changeMode = (m: typeof mode) => { setMode(m); setHighlightHex(null); };
-  const changeView = (v: typeof view) => { setView(v); setHighlightHex(null); };
+  const changeView = (v: typeof view) => { setView(v); setHighlightHex(null); if (v === "room" && panelTab === "regional") switchTab("global"); };
 
   const yarnById = useMemo(() => new Map(yarns.map((y) => [y.id, y])), [yarns]);
 
@@ -724,7 +724,7 @@ export default function DesktopWorkspace({
           <div ref={stageRef} className="flex-1 min-h-0 relative flex items-center justify-center">
             <div
               className="relative [&>div:first-child]:absolute [&>div:first-child]:inset-0"
-              style={rugBox ? { width: rugBox.w, height: rugBox.h } : { height: "100%", aspectRatio: `${design.width} / ${design.height}`, maxWidth: "100%" }}
+              style={view === "room" ? { width: "100%", height: "100%" } : rugBox ? { width: rugBox.w, height: rugBox.h } : { height: "100%", aspectRatio: `${design.width} / ${design.height}`, maxWidth: "100%" }}
               onClickCapture={onRugClickCapture}
               onPointerMove={(e) => { if (panelTab === "regional" && view === "top") { const p = rugPoint(e); setHoverRegion(p ? { hex: p.hex, x: p.cx, y: p.cy } : null); } }}
               onPointerLeave={() => setHoverRegion(null)}
@@ -927,7 +927,7 @@ export default function DesktopWorkspace({
                 designName={design.name}
                 preview={smallPixels ? renderPreview(smallPixels, colorMap) : null}
                 colours={rows.slice(0, 6).map((r) => swatchHex(r.hex))}
-                onPlace={() => setPlacement({ x: 0.5, y: 0.74, w: 0.62 })}
+                onPlace={() => setPlacement({ x: 0.5, y: 0.76, w: 0.78 })}
               />
             ) : (<>
               <div className="flex flex-col gap-0.5 shrink-0">
@@ -1100,7 +1100,7 @@ export default function DesktopWorkspace({
 
             </>)}
 
-            {view === "room" && (
+            {view === "room" && panelTab === "global" && (
               <SavedRooms
                 rooms={savedRooms}
                 currentFull={roomPhoto}
