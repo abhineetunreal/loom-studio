@@ -189,6 +189,11 @@ export type RegionSelection = {
   originalHex: string;
   /** Number of pixels in the connected region. */
   pixelCount: number;
+  /** Native-resolution bounding box of the region (for auto-focus centring). */
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
 };
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -417,7 +422,16 @@ const RecolorCanvas = forwardRef<RecolorCanvasHandle, Props>(function RecolorCan
       if (indices.length === 0) return null;
       selectedRegionRef.current = new Set(indices);
       setSelectionVersion((v) => v + 1);
-      return { seedX: x, seedY: y, originalHex, pixelCount: indices.length };
+      let minX = width, minY = height, maxX = 0, maxY = 0;
+      for (const idx of indices) {
+        const ix = idx % width;
+        const iy = (idx / width) | 0;
+        if (ix < minX) minX = ix;
+        if (ix > maxX) maxX = ix;
+        if (iy < minY) minY = iy;
+        if (iy > maxY) maxY = iy;
+      }
+      return { seedX: x, seedY: y, originalHex, pixelCount: indices.length, minX, minY, maxX, maxY };
     },
     clearRegionSelection() {
       if (!selectedRegionRef.current) return;

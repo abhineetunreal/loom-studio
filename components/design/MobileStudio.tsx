@@ -112,12 +112,14 @@ export default function MobileStudio({
   // Regional: the fill-colour palette (persistent while painting regions).
   const [regionalOpen, setRegionalOpen] = useState(false);
   // Regional flow state (frames 18-22):
-  //  regionSel  — the region the user tapped (highlighted, not yet recoloured)
-  //  triedYarn  — a yarn previewed on regionSel (uncommitted; Use keeps / Cancel reverts)
-  //  armedYarn  — a colour picked before any region (applied on the next region tap)
+  //  regionSel      — the region the user tapped (highlighted)
+  //  activeYarn     — the chosen fill colour; STAYS selected across regions and
+  //                   commits so the user can keep applying it to motif after motif
+  //  previewApplied — whether activeYarn is currently previewed on regionSel
+  //                   (uncommitted; Use keeps it / Cancel reverts it)
   const [regionSel, setRegionSel] = useState<RegionSelection | null>(null);
-  const [triedYarn, setTriedYarn] = useState<YarnOption | null>(null);
-  const [armedYarn, setArmedYarn] = useState<YarnOption | null>(null);
+  const [activeYarn, setActiveYarn] = useState<YarnOption | null>(null);
+  const [previewApplied, setPreviewApplied] = useState(false);
   // A single "coming soon" sheet stands in for not-yet-built panels (PR2+).
   const [stub, setStub] = useState<{ title: string; note: string } | null>(null);
 
@@ -140,13 +142,14 @@ export default function MobileStudio({
     setStub({ title, note });
   }
 
-  // Revert any uncommitted region preview and drop the current selection.
+  // Full exit: revert any uncommitted preview, drop the selection AND the active
+  // colour. Used when leaving regional or closing the palette.
   function resetRegional() {
-    if (triedYarn) canvasRef.current?.undoRegionFill();
+    if (previewApplied) canvasRef.current?.undoRegionFill();
     canvasRef.current?.clearRegionSelection();
     setRegionSel(null);
-    setTriedYarn(null);
-    setArmedYarn(null);
+    setPreviewApplied(false);
+    setActiveYarn(null);
   }
 
   function toggleColors() {
@@ -171,41 +174,42 @@ export default function MobileStudio({
   function handleRegionSelect(sel: RegionSelection | null) {
     if (!sel) return; // tapped a transparent / empty spot — ignore
     // Selecting a new region abandons any uncommitted preview on the old one.
-    if (triedYarn) canvasRef.current?.undoRegionFill();
+    if (previewApplied) canvasRef.current?.undoRegionFill();
     setRegionSel(sel);
     setRegionalOpen(true); // make sure the palette is up to pick a colour
-    if (armedYarn) {
-      // "Colour first" path: a colour was armed before the region was picked.
-      canvasRef.current?.replayRegionFill(sel.seedX, sel.seedY, armedYarn);
-      setTriedYarn(armedYarn);
-      setArmedYarn(null);
+    if (activeYarn) {
+      // A colour is already chosen — preview it on the newly-tapped region.
+      canvasRef.current?.replayRegionFill(sel.seedX, sel.seedY, activeYarn);
+      setPreviewApplied(true);
     } else {
-      setTriedYarn(null);
+      setPreviewApplied(false);
     }
   }
 
   function handleRegionPickYarn(yarn: YarnOption) {
+    setActiveYarn(yarn); // sticky — stays selected for the next motifs
     if (regionSel) {
-      if (triedYarn) canvasRef.current?.undoRegionFill(); // swap preview colour
+      if (previewApplied) canvasRef.current?.undoRegionFill(); // swap preview colour
       canvasRef.current?.replayRegionFill(regionSel.seedX, regionSel.seedY, yarn);
-      setTriedYarn(yarn);
-    } else {
-      // No region selected yet — arm this colour for the next region tap.
-      setArmedYarn(yarn);
+      setPreviewApplied(true);
     }
+    // No region selected yet — the colour is armed; the next region tap applies it.
   }
 
   function handleUseColor() {
-    // Commit: the preview fill is already recorded in the engine's undo stack,
-    // so keeping it just means dropping the selection highlight.
+    // Commit: the preview fill is already recorded in the engine's undo stack.
+    // Keep activeYarn so the user can tap the next motif and apply it again.
     canvasRef.current?.clearRegionSelection();
     setRegionSel(null);
-    setTriedYarn(null);
-    setArmedYarn(null);
+    setPreviewApplied(false);
   }
 
   function handleCancelRegion() {
-    resetRegional();
+    // Abort the current region but stay in paint mode (keep the active colour).
+    if (previewApplied) canvasRef.current?.undoRegionFill();
+    canvasRef.current?.clearRegionSelection();
+    setRegionSel(null);
+    setPreviewApplied(false);
   }
 
   function handleToolTap(tool: ToolId) {
@@ -248,12 +252,12 @@ export default function MobileStudio({
 
   const hint =
     scope === "regional"
-      ? triedYarn
+      ? previewApplied
         ? "Trying a colour — Use it, or pick another"
         : regionSel
           ? "Region selected — pick a colour to try it"
-          : armedYarn
-            ? "Tap a region to apply that colour"
+          : activeYarn
+            ? "Tap a motif to apply that colour"
             : "Tap any part of the rug to select it"
       : !showDots
         ? "Tap Colors to see this rug's colours"
@@ -349,6 +353,8 @@ export default function MobileStudio({
             showColorDots={scope === "global" && showDots}
             onDotTap={(hex) => onSelectColor(hex)}
             onRegionSelect={handleRegionSelect}
+            regionFocusX={regionSel ? (regionSel.minX + regionSel.maxX) / 2 : null}
+            regionFocusY={regionSel ? (regionSel.minY + regionSel.maxY) / 2 : null}
             hideEditPill={hideChromeWithPalette}
             canvasRef={canvasRef}
             onUndo={onUndo}
@@ -436,12 +442,12 @@ export default function MobileStudio({
           open
           yarns={yarns}
           regionSelected={!!regionSel}
-          triedYarn={triedYarn}
-          armedYarn={armedYarn}
+          activeYarn={activeYarn}
+          canUse={!!regionSel && previewApplied}
           onPickYarn={handleRegionPickYarn}
           onUse={handleUseColor}
           onCancel={handleCancelRegion}
-          onClose={() => { handleCancelRegion(); setRegionalOpen(false); }}
+          onClose={() => { resetRegional(); setRegionalOpen(false); }}
           tierInfo={tierInfo}
           yarnLibraryName={yarnLibraryName}
           initialLibrary={initialLibrary}

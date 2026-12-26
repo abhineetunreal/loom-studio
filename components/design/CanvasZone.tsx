@@ -82,6 +82,9 @@ type Props = {
   onDotTap?: (hex: string) => void;
   /** Mobile Regional Select: called with the tapped region (or null) on a tap. */
   onRegionSelect?: (sel: RegionSelection | null) => void;
+  /** Native coords of the selected region's centre, to auto-focus it above the sheet. */
+  regionFocusX?: number | null;
+  regionFocusY?: number | null;
   /** Hide the mobile floating edit pill (used when the palette covers it on
    *  short screens, per the Phone developer guide). */
   hideEditPill?: boolean;
@@ -116,6 +119,8 @@ export default function CanvasZone({
   showColorDots,
   onDotTap,
   onRegionSelect,
+  regionFocusX,
+  regionFocusY,
   hideEditPill,
   canvasRef,
   onUndo,
@@ -586,17 +591,24 @@ export default function CanvasZone({
   }
 
   function focusSelectedDot(hex: string) {
+    const anchor = dotAnchorsRef.current.find((a) => a.hex === hex);
+    if (!anchor) return;
+    focusNativePoint(anchor.x, anchor.y);
+  }
+
+  // Zoom in and lift the rug so a given native-resolution point sits in the band
+  // above the open sheet. Shared by the colour-dot focus and the regional
+  // region-select focus.
+  function focusNativePoint(px: number, py: number) {
     const el = canvasAreaRef.current;
     const { w: zW, h: zH } = zoneSizeRef.current;
     if (!el || zW <= 0 || zH <= 0) return;
-    const anchor = dotAnchorsRef.current.find((a) => a.hex === hex);
-    if (!anchor) return;
     const ar = design.width / design.height;
     let fW: number, fH: number;
     if (zW / zH > ar) { fH = zH; fW = zH * ar; } else { fW = zW; fH = zW / ar; }
     const Z = 2.1; // focus zoom
-    const nx = anchor.x / design.width;
-    const ny = anchor.y / design.height;
+    const nx = px / design.width;
+    const ny = py / design.height;
     // How much of the canvas area the (compact) sheet covers at the bottom.
     const vh = window.visualViewport?.height ?? window.innerHeight;
     const sheetH = Math.min(340, vh * 0.54);
@@ -629,6 +641,20 @@ export default function CanvasZone({
     // focusSelectedDot reads live values via refs; re-run only on selection change
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedHex, layout, showColorDots]);
+
+  // ── Regional: auto-focus the selected region above the sheet ──────────────
+  // Zoom to the region when it's selected so a low motif isn't hidden by the
+  // palette; zoom back out to the full rug when it's deselected (commit/cancel)
+  // so the next motif is visible to tap. Mirrors the colour-dot focus.
+  useEffect(() => {
+    if (layout !== "mobile" || mode !== "region") return;
+    if (regionFocusX != null && regionFocusY != null) {
+      focusNativePoint(regionFocusX, regionFocusY);
+    } else {
+      animateViewTo(1, { x: 0, y: 0 });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [regionFocusX, regionFocusY, layout, mode]);
   // Significant colours, largest first. A dot is shown only if it clears every
   // already-shown dot by DOT_MIN_GAP on screen; dots hidden by crowding at the
   // current zoom reappear as you zoom in (display gaps grow with zoom).

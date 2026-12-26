@@ -19,11 +19,11 @@ type Props = {
   yarns: YarnOption[];
   /** Whether a region is currently selected on the rug. */
   regionSelected: boolean;
-  /** The yarn previewed on the selected region (uncommitted), if any. */
-  triedYarn: YarnOption | null;
-  /** A yarn armed before a region was picked, if any. */
-  armedYarn: YarnOption | null;
-  /** Pick a yarn — previews on the selected region, or arms it. */
+  /** The chosen fill colour (sticky). Stays selected across motifs. */
+  activeYarn: YarnOption | null;
+  /** Whether "Use this color" is available (a region is selected and previewed). */
+  canUse: boolean;
+  /** Pick a yarn — previews on the selected region, or arms it for the next tap. */
   onPickYarn: (yarn: YarnOption) => void;
   /** Commit the previewed colour to the selected region. */
   onUse: () => void;
@@ -42,8 +42,8 @@ export default function RegionalSheet({
   open,
   yarns,
   regionSelected,
-  triedYarn,
-  armedYarn,
+  activeYarn,
+  canUse,
   onPickYarn,
   onUse,
   onCancel,
@@ -68,18 +68,17 @@ export default function RegionalSheet({
     [yarns, library]
   );
 
-  // The yarn to show as "picked" in the grid: the preview, else the armed colour.
-  const highlightYarn = triedYarn ?? armedYarn;
+  // The grid highlights the active (sticky) colour.
   const yarnLabel = (y: YarnOption) => (isDemo ? colourName(y.hex) : y.code);
 
   // Header title/subtitle track the flow state.
   const title = regionSelected ? "Selected region" : "Colour one region at a time";
-  const subtitle = triedYarn
-    ? `Trying ${yarnLabel(triedYarn)}`
+  const subtitle = canUse && activeYarn
+    ? `Trying ${yarnLabel(activeYarn)}`
     : regionSelected
       ? "Pick a color below to try it"
-      : armedYarn
-        ? `Tap a region to try ${yarnLabel(armedYarn)}`
+      : activeYarn
+        ? `Tap a motif to apply ${yarnLabel(activeYarn)}`
         : "Pick a region or a color first";
 
   const header = (
@@ -110,7 +109,7 @@ export default function RegionalSheet({
       </button>
       <button
         onClick={onUse}
-        disabled={!triedYarn}
+        disabled={!canUse}
         className="flex-1 h-12 rounded-lg bg-cb-action text-[14px] font-semibold text-white transition-colors active:bg-cb-action-hover disabled:opacity-40"
       >
         Use this color
@@ -161,7 +160,7 @@ export default function RegionalSheet({
       {/* Yarn tiles — 6-per-row grid, or one sideways-scrolling row on short screens */}
       <div className={oneRow ? "flex gap-2 overflow-x-auto no-scrollbar pb-2" : "grid grid-cols-6 gap-x-2 gap-y-3.5 pb-2"}>
         {libraryYarns.map((yarn) => {
-          const isSelected = highlightYarn?.id === yarn.id;
+          const isSelected = activeYarn?.id === yarn.id;
           const isPhoto = yarn.renderType === "photo" && !!yarn.swatchImageUrl;
           return (
             <button
