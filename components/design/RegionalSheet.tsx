@@ -17,18 +17,12 @@ import type { TierInfo, YarnOption } from "@/types";
 type Props = {
   open: boolean;
   yarns: YarnOption[];
-  /** Whether a region is currently selected on the rug. */
-  regionSelected: boolean;
-  /** The chosen fill colour (sticky). Stays selected across motifs. */
+  /** The loaded bucket colour. Once set, tapping a motif paints it. */
   activeYarn: YarnOption | null;
-  /** Whether "Use this color" is available (a region is selected and previewed). */
-  canUse: boolean;
-  /** Pick a yarn — previews on the selected region, or arms it for the next tap. */
+  /** A motif is highlighted and waiting for a colour to be picked. */
+  regionWaiting: boolean;
+  /** Pick a yarn — loads the bucket (and paints a waiting motif). */
   onPickYarn: (yarn: YarnOption) => void;
-  /** Commit the previewed colour to the selected region. */
-  onUse: () => void;
-  /** Revert the preview and deselect (keeps the palette open). */
-  onCancel: () => void;
   /** Close the palette (X). */
   onClose: () => void;
   tierInfo: TierInfo;
@@ -41,12 +35,9 @@ type Props = {
 export default function RegionalSheet({
   open,
   yarns,
-  regionSelected,
   activeYarn,
-  canUse,
+  regionWaiting,
   onPickYarn,
-  onUse,
-  onCancel,
   onClose,
   tierInfo,
   yarnLibraryName,
@@ -68,18 +59,20 @@ export default function RegionalSheet({
     [yarns, library]
   );
 
-  // The grid highlights the active (sticky) colour.
+  // The grid highlights the loaded bucket colour.
   const yarnLabel = (y: YarnOption) => (isDemo ? colourName(y.hex) : y.code);
 
   // Header title/subtitle track the flow state.
-  const title = regionSelected ? "Selected region" : "Colour one region at a time";
-  const subtitle = canUse && activeYarn
-    ? `Trying ${yarnLabel(activeYarn)}`
-    : regionSelected
-      ? "Pick a color below to try it"
-      : activeYarn
-        ? `Tap a motif to apply ${yarnLabel(activeYarn)}`
-        : "Pick a region or a color first";
+  const title = activeYarn
+    ? `Painting with ${yarnLabel(activeYarn)}`
+    : regionWaiting
+      ? "Selected region"
+      : "Colour one region at a time";
+  const subtitle = activeYarn
+    ? "Tap any motif to paint it — pick a new colour to switch"
+    : regionWaiting
+      ? "Pick a color below to paint it"
+      : "Pick a color, or tap a motif to start";
 
   const header = (
     <div className="shrink-0 flex items-center gap-3 px-5 pb-0.5">
@@ -99,24 +92,6 @@ export default function RegionalSheet({
     </div>
   );
 
-  const footer = (
-    <div className="flex items-stretch gap-2.5">
-      <button
-        onClick={onCancel}
-        className="flex-1 h-12 rounded-lg border border-cb-border-strong bg-cb-surface-raised text-[14px] font-semibold text-cb-primary"
-      >
-        Cancel
-      </button>
-      <button
-        onClick={onUse}
-        disabled={!canUse}
-        className="flex-1 h-12 rounded-lg bg-cb-action text-[14px] font-semibold text-white transition-colors active:bg-cb-action-hover disabled:opacity-40"
-      >
-        Use this color
-      </button>
-    </div>
-  );
-
   return (
     <BottomSheet
       open={open}
@@ -126,7 +101,6 @@ export default function RegionalSheet({
       interactBehind
       footerBorder={false}
       header={header}
-      footer={footer}
     >
       {/* Yarn source — "Pick a color" + library dropdown (ghost button) */}
       <div className="flex items-center justify-between gap-3 pt-0.5 pb-3">
