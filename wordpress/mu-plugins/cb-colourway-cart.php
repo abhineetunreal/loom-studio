@@ -2,7 +2,7 @@
 /**
  * Plugin Name: CB Colourway → Cart
  * Description: Carries a Loom Studio colourway through add-to-cart, cart, checkout and the order, so the studio's "Place Order" lands in WooCommerce with the customer's colours attached.
- * Version: 1.1.0
+ * Version: 1.2.0
  *
  * Install: copy to wp-content/mu-plugins/cb-colourway-cart.php (no activation needed).
  *
@@ -34,12 +34,39 @@ add_action('template_redirect', function () {
     $name = isset($_GET['cb_colourway_name']) ? sanitize_text_field(wp_unslash($_GET['cb_colourway_name'])) : '';
     if (!WC()->session->has_session()) WC()->session->set_customer_session_cookie(true);
     WC()->session->set('cb_colourway', ['url' => $url, 'name' => $name, 'product' => get_queried_object_id()]);
-    if (function_exists('is_product') && is_product() && !wc_has_notice('', 'notice')) {
-        wc_add_notice(sprintf(
-            'Your colourway <strong>%s</strong> from the Design Studio will be attached when you add this rug to the cart. <a href="%s" target="_blank" rel="noopener">View it</a>',
-            esc_html($name ?: 'from the studio'), esc_url($url)
-        ), 'notice');
-    }
+});
+
+// 0b. On that product page: a banner under the header (the theme prints no WC
+//     notices here) and the size tile preselected from ?attribute_size=.
+add_action('wp_footer', function () {
+    if (!function_exists('is_product') || !is_product() || !function_exists('WC') || !WC()->session) return;
+    $s = WC()->session->get('cb_colourway');
+    if (empty($s['url']) || (!empty($s['product']) && (int) $s['product'] !== get_queried_object_id())) return;
+    $name = $s['name'] ?: 'from the studio';
+    $size = isset($_GET['attribute_size']) ? sanitize_text_field(wp_unslash($_GET['attribute_size'])) : '';
+    ?>
+    <div id="cb-colourway-bar" style="position:sticky;bottom:0;z-index:60;background:#301b1f;color:#fff;font:500 14px/20px Figtree,system-ui,sans-serif;padding:12px 24px;display:flex;gap:16px;align-items:center;justify-content:center;flex-wrap:wrap">
+      <span>Your colourway <strong><?php echo esc_html($name); ?></strong> from the Design Studio will be attached when you add this rug to the cart.</span>
+      <a href="<?php echo esc_url($s['url']); ?>" target="_blank" rel="noopener" style="color:#e8c9a8;text-decoration:underline">View it</a>
+      <button type="button" onclick="this.parentNode.remove()" aria-label="Dismiss" style="background:none;border:0;color:#fff;font-size:18px;cursor:pointer;line-height:1">&times;</button>
+    </div>
+    <?php if ($size) : ?>
+    <script>
+    (function(){
+      var want = <?php echo wp_json_encode(preg_replace('/\s+/', '', str_replace(["\u2032", "\u2019"], "'", $size))); ?>;
+      var tries = 0, t = setInterval(function(){
+        tries++;
+        var btns = document.querySelectorAll('button');
+        for (var i = 0; i < btns.length; i++) {
+          var txt = (btns[i].textContent || '').replace(/\s+/g, '').replace(/[\u2032\u2019]/g, "'");
+          if (txt.indexOf(want) === 0 && btns[i].getAttribute('aria-pressed') !== 'true') { btns[i].click(); clearInterval(t); return; }
+          if (txt.indexOf(want) === 0) { clearInterval(t); return; }
+        }
+        if (tries > 20) clearInterval(t);
+      }, 150);
+    })();
+    </script>
+    <?php endif;
 });
 
 // 1. Attach the colourway to the cart item when it is added — from the request,
