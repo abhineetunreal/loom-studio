@@ -531,10 +531,11 @@ export default function DesktopWorkspace({
 
   return (
     <div className="fixed inset-0 z-40 bg-cb-page flex flex-col overflow-hidden font-sans text-cb-primary">
-      {/* ── Progress stepper (auto-hides while working) ── */}
+      {/* ── Progress stepper: 64 high (48 on short windows), side padding 120 ≥1440 / 48 below.
+             Auto-hides while working; the top edge or the step chip brings it back. ── */}
       <div
-        className={`shrink-0 bg-cb-surface border-b border-cb-border-default flex items-center gap-4 px-6 lg:px-[120px] overflow-hidden transition-[height,opacity] duration-[450ms] ease-[cubic-bezier(.4,0,.2,1)] ${
-          stepsHidden ? "h-0 opacity-0 border-b-0" : "h-[65px] opacity-100"
+        className={`shrink-0 bg-cb-surface border-b border-cb-border-default flex items-center gap-4 px-12 min-[1440px]:px-[120px] overflow-hidden transition-[height,opacity] duration-[450ms] ease-[cubic-bezier(.4,0,.2,1)] ${
+          stepsHidden ? "h-0 opacity-0 border-b-0" : "h-16 [@media(max-height:859px)]:h-12 opacity-100"
         }`}
         onMouseLeave={() => hideStepsSoon(1200)}
       >
@@ -546,7 +547,6 @@ export default function DesktopWorkspace({
         <Line />
         <Step n={4} label="Place order" state="upcoming" />
       </div>
-      {/* Top-edge hover zone + chip to bring the steps back */}
       {stepsHidden && (
         <>
           <div className="absolute top-0 inset-x-0 h-2.5 z-50" onMouseEnter={showSteps} />
@@ -562,21 +562,26 @@ export default function DesktopWorkspace({
         </>
       )}
 
-      {/* ── Workspace ── */}
+      {/* ── Workspace: canvas takes what the panel leaves; only the panel content scrolls ── */}
       <div className="flex-1 min-h-0 flex" onPointerDown={() => { if (!stepsHidden) hideStepsSoon(500); }}>
-        {/* Canvas column */}
-        <div className="flex-1 min-w-0 flex flex-col px-6 pt-3.5 pb-3 bg-cb-page relative">
-          {/* Top row: breadcrumb + Compare */}
-          <div className="flex items-center h-10 shrink-0">
+        {/* Canvas · padding 24 (16 narrow/short) · gaps 16 (12 short) */}
+        <div className="flex-1 min-w-0 flex flex-col bg-cb-page relative p-4 min-[1024px]:p-6 [@media(max-height:859px)]:p-4 gap-4 [@media(max-height:859px)]:gap-3">
+          {/* Toolbar · 40 high: breadcrumb left, views centred, Compare right */}
+          <div className="relative flex items-center h-10 shrink-0">
             <Link
               href="/designs"
-              className="flex items-center gap-1.5 text-[13px] text-cb-secondary hover:text-cb-primary min-w-0"
+              className="flex items-center gap-1.5 text-[13px] text-cb-secondary hover:text-cb-primary min-w-0 max-w-[30%]"
             >
               <I.ChevronLeft />
-              <span className="font-medium">All designs</span>
-              <span className="text-cb-secondary">/</span>
+              <span className="font-medium max-[1279px]:hidden">All designs</span>
+              <span className="text-cb-secondary max-[1279px]:hidden">/</span>
               <span className="font-semibold text-cb-primary truncate">{design.name}</span>
             </Link>
+            <div className="absolute left-1/2 -translate-x-1/2 bg-cb-surface flex gap-0.5 items-center p-1 rounded-[20px]">
+              <ViewTab active={view === "top"} icon={<I.LayoutGrid />} label="Top view" onClick={() => setView("top")} />
+              <ViewTab active={view === "3d"} icon={<I.Box />} label="3D view" onClick={() => setView("3d")} disabled={!ready} />
+              <ViewTab active={view === "room"} icon={<I.Sofa />} label="In my room" onClick={() => setView("room")} disabled={!ready} />
+            </div>
             <button
               onClick={() => setCompareOpen(true)}
               className="ml-auto bg-cb-surface flex gap-2 h-10 items-center px-4 rounded-[20px] text-[13px] font-medium text-cb-primary hover:bg-cb-surface-muted"
@@ -586,15 +591,25 @@ export default function DesktopWorkspace({
             </button>
           </div>
 
-          {/* Stage: rug fills the height; view rail left, mode rail right */}
-          <div ref={stageRef} className="flex-1 min-h-0 relative flex items-center justify-center pl-[92px] pr-6 pt-2">
-            <div className="absolute left-0 top-1/2 -translate-y-1/2 z-10 bg-white shadow-card rounded-[14px] p-1.5 flex flex-col gap-1">
-              <RailBtn active={view === "top"} icon={<I.LayoutGrid />} label="Top view" onClick={() => setView("top")} />
-              <RailBtn active={view === "3d"} icon={<I.Box />} label="3D view" onClick={() => setView("3d")} disabled={!ready} />
-              <RailBtn active={view === "room"} icon={<I.Sofa />} label="In my room" onClick={() => setView("room")} disabled={!ready} />
-            </div>
+          {/* Hint · 18 high */}
+          <p className="text-center text-[13px] leading-[18px] text-cb-secondary shrink-0 h-[18px] truncate">
+            {view === "3d"
+              ? "A perspective view of your rug as it is right now — drag to turn it"
+              : view === "room"
+              ? "Your rug placed on a photo of your room — drag it into place"
+              : mode === "auto"
+              ? "Generate colour combinations for your carpet"
+              : mode === "ask"
+              ? "Describe a mood, a room or a photo — Ask Ai proposes a scheme you can apply"
+              : panelTab === "regional"
+              ? fillYarn
+                ? <>Click any area of the rug to fill just that area with <span className="font-semibold text-cb-primary">{fillYarn.name}</span></>
+                : "Pick a yarn on the right, then click an area of the rug"
+              : "Pick a colour to change it wherever it appears across the whole carpet"}
+          </p>
 
-            {/* [&>div] = RecolorCanvas's own wrapper, which has no height of its own; pin it to the box so the canvas fills it. */}
+          {/* Rug stage · takes the height left over; rug centred, scales to fit, never cropped */}
+          <div ref={stageRef} className="flex-1 min-h-0 relative flex items-center justify-center">
             <div
               className="relative [&>div:first-child]:absolute [&>div:first-child]:inset-0"
               style={rugBox ? { width: rugBox.w, height: rugBox.h } : { height: "100%", aspectRatio: `${design.width} / ${design.height}`, maxWidth: "100%" }}
@@ -630,40 +645,22 @@ export default function DesktopWorkspace({
                 </div>
               )}
             </div>
-
           </div>
 
-          {/* Hint */}
-          <p className="text-center text-[13px] text-cb-secondary shrink-0 mt-2">
-            {view === "3d"
-              ? "A perspective view of your rug as it is right now — drag to turn it"
-              : view === "room"
-              ? "Your rug placed on a photo of your room — drag it into place"
-              : mode === "auto"
-              ? "Generate colour combinations for your carpet"
-              : mode === "ask"
-              ? "Describe a mood, a room or a photo — Ask Ai proposes a scheme you can apply"
-              : panelTab === "regional"
-              ? fillYarn
-                ? <>Click any area of the rug to fill just that area with <span className="font-semibold text-cb-primary">{fillYarn.name}</span></>
-                : "Pick a yarn on the right, then click an area of the rug"
-              : "Pick a colour to change it wherever it appears across the whole carpet"}
-          </p>
-
-          {/* Mode pill + edit controls (Figma 45:283) */}
-          <div className="shrink-0 self-center mt-2.5 flex flex-col items-center gap-3">
-            <div className="bg-white shadow-card flex gap-3 items-center px-[15px] py-3 rounded-lg">
+          {/* Controls · 48 each · two rows 12 apart; one row on short windows that are ≥1280 wide */}
+          <div className="shrink-0 self-center flex flex-col items-center gap-3 [@media(max-height:859px)_and_(min-width:1280px)]:flex-row">
+            <div className="bg-white shadow-card flex gap-3 items-center h-12 px-[15px] rounded-lg">
               <ModeBtn active={mode === "manual"} icon={<I.Pencil />} label="Manual" onClick={() => setMode("manual")} />
               <ModeBtn active={mode === "auto"} icon={<I.Wand />} label="Auto" onClick={() => setMode("auto")} />
               <ModeBtn active={mode === "ask"} icon={<I.Sparkles />} label="Ask Ai" onClick={() => setMode("ask")} />
             </div>
-            <div className="bg-white shadow-card flex gap-0.5 h-11 items-center px-1.5 rounded-lg">
+            <div className="bg-white shadow-card flex gap-0.5 h-12 items-center px-1.5 rounded-lg">
               <IconBtn disabled={state.past.length === 0 && fills.length === 0} onClick={handleUndo}><I.Undo /></IconBtn>
               <IconBtn disabled={state.future.length === 0} onClick={() => dispatch({ type: "redo" })}><I.Redo /></IconBtn>
               <span className="w-px h-5 bg-cb-border-default mx-0.5" />
               <TextBtn onClick={handleReset}><I.RotateCcw /> Reset</TextBtn>
               <TextBtn disabled><I.Crop /> Crop</TextBtn>
-              <div className="bg-white shadow-card flex gap-0.5 h-11 items-center px-1.5 rounded-[22px] -mr-1.5">
+              <div className="bg-white shadow-card flex gap-0.5 h-12 items-center px-1.5 rounded-[24px] -mr-1.5">
                 <IconBtn disabled><I.Minus /></IconBtn>
                 <span className="text-[13px] font-medium w-11 text-center">100%</span>
                 <IconBtn disabled><I.Plus /></IconBtn>
@@ -673,7 +670,7 @@ export default function DesktopWorkspace({
         </div>
 
         {/* Right panel */}
-        <div className="w-[440px] shrink-0 bg-cb-surface border-l border-cb-border-default flex flex-col h-full">
+        <div className="w-[360px] min-[1280px]:w-[400px] min-[1440px]:w-[440px] shrink-0 bg-cb-surface border-l border-cb-border-default flex flex-col h-full">
           {/* Account bar */}
           <div className="relative h-16 shrink-0 border-b border-cb-border-default flex items-center gap-2 px-6">
             <div className="flex-1 flex items-center gap-2 min-w-0">
@@ -1067,6 +1064,22 @@ function Line({ strong }: { strong?: boolean }) {
 }
 
 
+function ViewTab({ active, icon, label, disabled, onClick }: { active?: boolean; icon: React.ReactNode; label: string; disabled?: boolean; onClick?: () => void }) {
+  return (
+    <button
+      disabled={disabled}
+      onClick={onClick}
+      className={`flex gap-1.5 h-8 items-center px-3.5 rounded-2xl text-[13px] ${
+        active ? "bg-cb-action text-white font-semibold" : "text-cb-primary font-medium hover:bg-cb-page"
+      } ${disabled ? "opacity-45 cursor-not-allowed" : ""}`}
+      title={disabled ? "Loading…" : undefined}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+}
+
 function ModeBtn({ active, icon, label, onClick }: { active?: boolean; icon: React.ReactNode; label: string; onClick: () => void }) {
   return (
     <button
@@ -1081,23 +1094,6 @@ function ModeBtn({ active, icon, label, onClick }: { active?: boolean; icon: Rea
   );
 }
 
-function RailBtn({ active, soft, icon, label, onClick, disabled }: { active?: boolean; soft?: boolean; icon: React.ReactNode; label: string; onClick: () => void; disabled?: boolean }) {
-  return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      title={disabled ? "Loading…" : label}
-      className={`w-[68px] h-16 rounded-[10px] flex flex-col items-center justify-center gap-1.5 text-[11px] transition-colors ${
-        active
-          ? soft ? "bg-cb-page text-cb-primary font-semibold" : "bg-cb-action text-white font-semibold"
-          : "text-cb-primary font-medium hover:bg-cb-page"
-      } ${disabled ? "opacity-40 cursor-not-allowed hover:bg-transparent" : ""}`}
-    >
-      {icon}
-      {label}
-    </button>
-  );
-}
 
 
 function IconBtn({ children, onClick, disabled }: { children: React.ReactNode; onClick?: () => void; disabled?: boolean }) {
