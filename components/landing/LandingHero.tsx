@@ -178,6 +178,15 @@ export default function LandingHero() {
                       "linear-gradient(180deg, #8a6148 0%, #7e5841 25%, #734f3b 50%, #674634 75%, #5c3d2e 100%)",
                   }}
                 />
+                {/* Warp threads between the beam and the woven strip (Figma 97:3154) */}
+                <div
+                  aria-hidden
+                  className="absolute left-2 right-2 top-[13px] h-[25px]"
+                  style={{
+                    backgroundImage:
+                      "repeating-linear-gradient(90deg, #fbf6ec 0 0.6px, transparent 0.6px 1.82px, #cdbfae 1.82px 2.42px, transparent 2.42px 3.64px)",
+                  }}
+                />
                 {/* Rug preview on loom */}
                 <div className="relative w-full h-[26px] mt-9 overflow-hidden shadow-card">
                   <img
@@ -210,9 +219,9 @@ export default function LandingHero() {
             {/* Step list with vertical line */}
             <div className="relative">
               {/* Connecting line */}
-              <div className="absolute left-[13px] top-3 bottom-3 w-px bg-cb-border-default" />
+              <div className="absolute left-[13px] top-3 bottom-3 w-px bg-cb-border-default z-0" aria-hidden />
 
-              <div className="flex flex-col gap-3">
+              <div className="relative z-10 flex flex-col gap-3">
                 {STEPS.map((step) => (
                   <div
                     key={step.number}
