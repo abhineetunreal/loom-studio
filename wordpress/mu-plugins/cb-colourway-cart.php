@@ -2,12 +2,14 @@
 /**
  * Plugin Name: CB Colourway → Cart
  * Description: Carries a Loom Studio colourway through add-to-cart, cart, checkout and the order, so the studio's "Place Order" lands in WooCommerce with the customer's colours attached.
- * Version: 1.2.1
+ * Version: 1.3.0
  *
  * Install: copy to wp-content/mu-plugins/cb-colourway-cart.php (no activation needed).
  *
  * The studio sends the customer to the product page:
  *   /product/<slug>/?cb_colourway=<studio link>&cb_colourway_name=<design · mood>&attribute_size=<size>
+ *   …or for a custom size: &cb_custom_w=<ft>&cb_custom_l=<ft>; plus &cb_edge=<with fringe|without fringe|custom edge>
+ *   [&cb_edge_note=<text>] [&cb_addon=antiskid] — all preselected on the page by the footer script.
  * This file remembers the colourway in the WooCommerce session, tells the
  * customer it will be attached, and adds it to the line item when they add
  * the rug to the cart from the product page (edge finish, add-ons and custom
@@ -44,6 +46,14 @@ add_action('wp_footer', function () {
     if (empty($s['url']) || (!empty($s['product']) && (int) $s['product'] !== get_queried_object_id())) return;
     $name = $s['name'] ?: 'from the studio';
     $size = isset($_GET['attribute_size']) ? sanitize_text_field(wp_unslash($_GET['attribute_size'])) : '';
+    // Size & finish from the studio (frame 3a): custom dims, edge finish, add-on.
+    $pre = [
+        'w'     => isset($_GET['cb_custom_w']) ? (float) $_GET['cb_custom_w'] : 0,
+        'l'     => isset($_GET['cb_custom_l']) ? (float) $_GET['cb_custom_l'] : 0,
+        'edge'  => isset($_GET['cb_edge']) ? sanitize_text_field(wp_unslash($_GET['cb_edge'])) : '',
+        'note'  => isset($_GET['cb_edge_note']) ? sanitize_textarea_field(wp_unslash($_GET['cb_edge_note'])) : '',
+        'addon' => isset($_GET['cb_addon']) ? sanitize_text_field(wp_unslash($_GET['cb_addon'])) : '',
+    ];
     ?>
     <div id="cb-colourway-bar" style="position:fixed;left:0;right:0;bottom:60px;z-index:60;box-shadow:0 -4px 12px rgba(0,0,0,.15);background:#301b1f;color:#fff;font:500 14px/20px Figtree,system-ui,sans-serif;padding:12px 24px;display:flex;gap:16px;align-items:center;justify-content:center;flex-wrap:wrap">
       <span>Your colourway <strong><?php echo esc_html($name); ?></strong> from the Design Studio will be attached when you add this rug to the cart.</span>
@@ -66,6 +76,40 @@ add_action('wp_footer', function () {
           hit.click(); // keep trying until the theme marks it selected (its handlers may attach late)
         }
         if (tries > 30) clearInterval(t);
+      }, 200);
+    })();
+    </script>
+    <?php endif; ?>
+    <?php if ($pre['w'] || $pre['edge'] || $pre['addon']) : ?>
+    <script>
+    (function(){
+      var pre = <?php echo wp_json_encode($pre); ?>;
+      var fire = function(el, type){ el.dispatchEvent(new Event(type, { bubbles: true })); };
+      var tries = 0, t = setInterval(function(){
+        tries++;
+        var done = true;
+        if (pre.w && pre.l) {
+          var cb = document.getElementById('customBtn'), cw = document.getElementById('cw'), cl = document.getElementById('cl');
+          if (cb && cw && cl) {
+            if (cb.getAttribute('aria-pressed') !== 'true') { cb.click(); done = false; }
+            else if (String(cw.value) !== String(pre.w) || String(cl.value) !== String(pre.l)) {
+              cw.value = pre.w; fire(cw, 'input'); cl.value = pre.l; fire(cl, 'input'); done = false;
+            }
+          } else done = false;
+        }
+        if (pre.edge) {
+          var es = document.getElementById('edgeSelect');
+          if (es) { if (es.value !== pre.edge) { es.value = pre.edge; fire(es, 'change'); done = false; } }
+          else done = false;
+          var et = document.getElementById('edgeText');
+          if (et && pre.note && et.value !== pre.note) { et.value = pre.note; fire(et, 'input'); }
+        }
+        if (pre.addon === 'antiskid') {
+          var ak = document.getElementById('antiskid');
+          if (ak) { if (!ak.checked) { ak.checked = true; fire(ak, 'change'); done = false; } }
+          else done = false;
+        }
+        if (done || tries > 30) clearInterval(t);
       }, 200);
     })();
     </script>

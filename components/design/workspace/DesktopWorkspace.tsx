@@ -36,6 +36,8 @@ import { RoomView, type RugPlacement } from "./RoomView";
 import { SwatchRow, RoomColours, YourRugCard, SavedRooms } from "./RoomPanel";
 import { RegionalPanel, type PickedRegion } from "./RegionalPanel";
 import { MoodPanel, type Mood } from "./MoodPanel";
+import { SizePanel, priceFor, type SizeChoice, type Finish } from "./SizePanel";
+import { parseSizeLabel } from "@/lib/rug-sizing";
 import { CropOverlay, type CropRect } from "./CropOverlay";
 import { roomColourName } from "./roomPhotos";
 import type { WooProduct } from "@/lib/woo-product";
@@ -168,14 +170,35 @@ export default function DesktopWorkspace({
   const [snapshot, setSnapshot] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
+  // While the tool covers the page, the app's floating "Report a problem" pill hides
+  // (it would sit on the panel's buttons); our help buttons bottom-left call it instead.
+  useEffect(() => {
+    document.body.dataset.desktopTool = "1";
+    return () => { delete document.body.dataset.desktopTool; };
+  }, []);
+  const openChat = () => {
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: "loom-studio:open-chat" }, "*");
+    } else {
+      (window as unknown as { Tawk_API?: { maximize?: () => void } }).Tawk_API?.maximize?.();
+    }
+  };
+
   // Steps bar slides away once the person starts working; the top edge or
   // the small step chip brings it back.
   const [stepsHidden, setStepsHidden] = useState(false);
 
-  // Customise has two screens: "Pick a mood" (frame 3) first, then the Colour Studio (frames 4–17).
-  const [screen, setScreen] = useState<"mood" | "studio">(startInStudio ? "studio" : "mood");
+  // Customise has three screens: "Pick a mood" (frame 3) first, "Size & finish" (frame 3a)
+  // after Select Size, and the Colour Studio (frames 4–17) from the banner.
+  const [screen, setScreen] = useState<"mood" | "size" | "studio">(startInStudio ? "studio" : "mood");
   const [moodId, setMoodId] = useState("original");
-  const [sizeIndex, setSizeIndex] = useState(0);
+  // Default size: 8×10 when the product has it, else the first size.
+  const defaultSizeIndex = useMemo(() => {
+    const i = product?.sizes.findIndex((s) => { const d = parseSizeLabel(s.label); return d?.w === 8 && d?.l === 10; }) ?? -1;
+    return i >= 0 ? i : 0;
+  }, [product]);
+  const [sizeChoice, setSizeChoice] = useState<SizeChoice>({ kind: "standard", index: defaultSizeIndex });
+  const [finish, setFinish] = useState<Finish>({ edge: "with fringe", edgeNote: "", antiSkid: false });
   const [placing, setPlacing] = useState(false);
   const [orderNote, setOrderNote] = useState<string | null>(null);
 
@@ -646,22 +669,30 @@ export default function DesktopWorkspace({
   };
   const moodName = moods.find((m) => m.id === moodId)?.name ?? "Original";
 
-  const placeOrder = async () => {
+  const addToCart = async () => {
     setOrderNote(null);
     if (!product) { setRequestOpen(true); return; }
-    if (!customerName) { setOrderNote("Sign in to place an order — your colourway is kept with it."); return; }
-    const size = product.sizes[Math.min(sizeIndex, product.sizes.length - 1)];
+    if (!customerName) { setOrderNote("Sign in to add to cart — your colourway is kept with it."); return; }
     setPlacing(true);
     try {
       const link = await createShareLink();
-      // Hand over to the product page: the size is preselected, the colourway is
-      // remembered by the website (cb-colourway-cart.php) and attached when the
-      // customer adds the rug to the cart with their edge finish and add-ons.
+      // Hand over to the product page: size, finish and add-on are preselected there,
+      // the colourway is remembered by the website (cb-colourway-cart.php) and attached
+      // when the rug goes into the cart.
       const params = new URLSearchParams({
         cb_colourway: link,
         cb_colourway_name: `${design.name} · ${moodName}`,
       });
-      if (size.label && size.label !== "Standard") params.set("attribute_size", size.label);
+      if (sizeChoice.kind === "custom") {
+        params.set("cb_custom_w", String(sizeChoice.w));
+        params.set("cb_custom_l", String(sizeChoice.l));
+      } else {
+        const size = product.sizes[Math.min(sizeChoice.index, product.sizes.length - 1)];
+        if (size.label && size.label !== "Standard") params.set("attribute_size", size.label);
+      }
+      params.set("cb_edge", finish.edge);
+      if (finish.edge === "custom edge" && finish.edgeNote.trim()) params.set("cb_edge_note", finish.edgeNote.trim());
+      if (finish.antiSkid) params.set("cb_addon", "antiskid");
       const url = `${product.permalink}${product.permalink.includes("?") ? "&" : "?"}${params.toString()}`;
       // Inside the website's iframe the shop lives in the parent page; a user click lets us navigate it.
       if (window.top && window.top !== window) {
@@ -791,11 +822,11 @@ export default function DesktopWorkspace({
       >
         <Step n={1} label="Choose a design" state="done" />
         <Line strong />
-        <Step n={2} label="Customise" state="current" />
+        <Step n={2} label="Customise" state={screen === "size" ? "done" : "current"} />
+        <Line strong={screen === "size"} />
+        <Step n={3} label="Pick a size" state={screen === "size" ? "current" : "upcoming"} />
         <Line />
-        <Step n={3} label="Save & compare" state="upcoming" />
-        <Line />
-        <Step n={4} label="Place order" state="upcoming" />
+        <Step n={4} label="Save and checkout" state="upcoming" />
       </div>
       {stepsHidden && (
         <>
@@ -835,7 +866,7 @@ export default function DesktopWorkspace({
               <ViewTab active={view === "room"} icon={<I.Sofa />} label="In my room" onClick={() => changeView("room")} disabled={!ready} />
             </div>
             <div className="ml-auto flex items-center gap-2 relative">
-              {screen === "mood" && (
+              {screen !== "studio" && (
                 <button
                   onClick={() => setSaveOpen((v) => !v)}
                   className="bg-cb-surface flex gap-2 h-10 items-center px-4 rounded-[20px] text-[13px] font-medium text-cb-primary hover:bg-cb-surface-muted"
@@ -850,7 +881,7 @@ export default function DesktopWorkspace({
                 <I.Columns />
                 Compare ({compareChosen.size})
               </button>
-              {screen === "mood" && saveOpen && (
+              {screen !== "studio" && saveOpen && (
                 <SaveToBoard
                   designName={design.name}
                   preview={smallPixels ? renderPreview(smallPixels, colorMap) : null}
@@ -865,6 +896,8 @@ export default function DesktopWorkspace({
           <p className="text-center text-[13px] leading-[18px] text-cb-secondary shrink-0 h-[18px] truncate">
             {cropDraft
               ? "Drag the corners to crop what you see — press Crop again to apply, Esc to cancel"
+              : screen === "size" && view === "top"
+              ? "Pick a size — the price updates as you go"
               : screen === "mood" && view === "top"
               ? "Click on a colourway to preview it on the rug"
               : view === "3d"
@@ -995,8 +1028,14 @@ export default function DesktopWorkspace({
             </div>
           </div>
 
-          {/* Design Studio banner (16:2715) · mood screen only */}
-          {screen === "mood" && (
+          {/* Help buttons · 44px, 16 from the left and bottom of the canvas, 8 apart (screensize guide) */}
+          <div className="absolute left-4 bottom-4 z-10 flex flex-col gap-2">
+            <button onClick={() => window.dispatchEvent(new CustomEvent("cb:report-problem"))} title="Report a problem" aria-label="Report a problem" className="size-11 rounded-full bg-cb-action text-white flex items-center justify-center shadow-card hover:bg-cb-action-hover"><I.Bug width={18} height={18} /></button>
+            <button onClick={openChat} title="Chat with us" aria-label="Chat with us" className="size-11 rounded-full bg-cb-action text-white flex items-center justify-center shadow-card hover:bg-cb-action-hover"><I.MessageCircle width={18} height={18} /></button>
+          </div>
+
+          {/* Design Studio banner (16:2715) · mood and size screens */}
+          {screen !== "studio" && (
             <div className="shrink-0 bg-cb-action rounded-lg px-8 h-[65px] flex items-center justify-between gap-6">
               <p className="text-white text-xl font-semibold truncate">Have something more specific in mind?</p>
               <button onClick={() => setScreen("studio")} className="shrink-0 h-[33px] w-[161px] rounded bg-white text-cb-primary text-sm font-semibold hover:bg-cb-page">Colour Studio</button>
@@ -1057,17 +1096,32 @@ export default function DesktopWorkspace({
           )}
 
           {/* Panel content */}
-          {screen === "mood" ? (
+          {screen === "size" && product ? (
+            <SizePanel
+              designName={design.name}
+              moodName={moodName}
+              product={product}
+              choice={sizeChoice}
+              onChoice={setSizeChoice}
+              finish={finish}
+              onFinish={setFinish}
+              onBack={() => setScreen("mood")}
+              onSaveForLater={() => setSaveOpen(true)}
+              onAddToCart={addToCart}
+              placing={placing}
+              note={orderNote}
+              onFeedback={() => setRequestOpen(true)}
+            />
+          ) : screen === "mood" ? (
             <MoodPanel
               designName={design.name}
               moods={moods}
               selectedId={moodId}
               onSelect={selectMood}
               product={product}
-              sizeIndex={sizeIndex}
-              onSizeIndex={setSizeIndex}
+              price={product ? priceFor(product, sizeChoice, finish) : null}
               onSaveForLater={() => setSaveOpen(true)}
-              onPlaceOrder={placeOrder}
+              onSelectSize={() => (product ? setScreen("size") : setRequestOpen(true))}
               placing={placing}
               note={orderNote}
               onFeedback={() => setRequestOpen(true)}

@@ -3,7 +3,7 @@
 // "Pick a mood" — the first screen of Customise (Figma 16:2720 / frame 3).
 // Curated colourways (Original + three generated for this design), a
 // "Describe a mood" tab that hands over to Ask Ai, and the live summary
-// with price, size, Save for Later and Place Order.
+// with price, Save for Later and Select Size (→ Size & finish, frame 3a).
 
 import { useMemo, useState } from "react";
 import type { YarnOption } from "@/types";
@@ -18,20 +18,19 @@ type Props = {
   selectedId: string;
   onSelect: (m: Mood) => void;
   product: WooProduct | null;
-  sizeIndex: number;
-  onSizeIndex: (i: number) => void;
+  /** Price of the default size, shown until a size is picked on the next step. */
+  price: number | null;
   onSaveForLater: () => void;
-  onPlaceOrder: () => void;
+  onSelectSize: () => void;
   placing: boolean;
   note: string | null;
   describe: React.ReactNode; // Ask Ai panel content for the second tab
   onFeedback: () => void;
 };
 
-export function MoodPanel({ designName, moods, selectedId, onSelect, product, sizeIndex, onSizeIndex, onSaveForLater, onPlaceOrder, placing, note, describe, onFeedback }: Props) {
+export function MoodPanel({ designName, moods, selectedId, onSelect, product, price, onSaveForLater, onSelectSize, placing, note, describe, onFeedback }: Props) {
   const [tab, setTab] = useState<"curated" | "describe">("curated");
   const selected = moods.find((m) => m.id === selectedId) ?? moods[0];
-  const size = product?.sizes[Math.min(sizeIndex, (product?.sizes.length ?? 1) - 1)];
   const unavailable = useMemo(() => !product, [product]);
 
   return (
@@ -85,33 +84,19 @@ export function MoodPanel({ designName, moods, selectedId, onSelect, product, si
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[15px] font-semibold text-cb-primary truncate">{designName} · {selected?.name}</p>
-            {product && product.sizes.length > 1 && (
-              <label className="text-xs text-cb-secondary flex items-center gap-1.5 mt-0.5">
-                Size
-                <select
-                  value={sizeIndex}
-                  onChange={(e) => onSizeIndex(Number(e.target.value))}
-                  className="bg-white border border-cb-border-default rounded-md px-2 h-7 text-xs text-cb-primary"
-                >
-                  {product.sizes.map((s, i) => (
-                    <option key={s.variationId} value={i} disabled={!s.inStock}>{s.label}{s.inStock ? "" : " · made to order"}</option>
-                  ))}
-                </select>
-              </label>
-            )}
           </div>
           <p className="text-2xl font-semibold text-cb-primary tracking-[-0.01em] shrink-0">
-            {size ? formatMoney(size.price, product!.currency.symbol) : <span className="text-sm font-medium text-cb-secondary">Price on request</span>}
+            {product && price != null ? formatMoney(price, product.currency.symbol) : <span className="text-sm font-medium text-cb-secondary">Price on request</span>}
           </p>
         </div>
         <div className="flex gap-3">
           <button onClick={onSaveForLater} className="flex-1 h-11 rounded border border-cb-primary text-sm font-semibold text-cb-primary hover:bg-cb-page">Save for Later</button>
           <button
-            onClick={onPlaceOrder}
+            onClick={onSelectSize}
             disabled={placing}
             className="flex-1 h-11 rounded bg-cb-action text-sm font-semibold text-white hover:bg-cb-action-hover disabled:opacity-60"
           >
-            {placing ? "Adding…" : unavailable ? "Request a quote" : "Place Order"}
+            {unavailable ? "Request quote" : "Select Size"}
           </button>
         </div>
         {note && <p className="text-xs text-cb-clay">{note}</p>}

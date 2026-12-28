@@ -12,9 +12,9 @@ export default function DesktopLoading() {
         <span className="flex-1 h-px min-w-2 bg-cb-primary" />
         <Step n="2" label="Customise" current />
         <span className="flex-1 h-px min-w-2 bg-cb-border-default" />
-        <Step n="3" label="Save & compare" />
+        <Step n="3" label="Pick a size" />
         <span className="flex-1 h-px min-w-2 bg-cb-border-default" />
-        <Step n="4" label="Place order" />
+        <Step n="4" label="Save and checkout" />
       </div>
 
       <div className="flex-1 min-h-0 flex">
