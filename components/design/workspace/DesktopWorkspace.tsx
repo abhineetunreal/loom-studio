@@ -40,6 +40,7 @@ import { SizePanel, priceFor, type SizeChoice, type Finish } from "./SizePanel";
 import { parseSizeLabel } from "@/lib/rug-sizing";
 import { cartCall, cartAvailable, type Cart } from "@/lib/cart-bridge";
 import { CartModal, CartToast } from "./CartModal";
+import { ContactMenu } from "./ContactMenu";
 import { CropOverlay, type CropRect } from "./CropOverlay";
 import { roomColourName } from "./roomPhotos";
 import type { WooProduct } from "@/lib/woo-product";
@@ -207,6 +208,11 @@ export default function DesktopWorkspace({
   const [cartBusy, setCartBusy] = useState(false);
   const [cartError, setCartError] = useState<string | null>(null);
   const [cartToast, setCartToast] = useState<string | null>(null);
+  const [contactOpen, setContactOpen] = useState(false);
+  const openCart = async () => {
+    const c = cart ?? (await cartDo("get", {}));
+    if (c) setCartOpen(true);
+  };
   const [cartPreviews, setCartPreviews] = useState<Record<string, { image: string | null; cols: string[] }>>({});
   const bridgeRef = useRef<boolean | null>(null);
   const cartDo = async (action: Parameters<typeof cartCall>[0], payload: Record<string, unknown>) => {
@@ -1488,15 +1494,37 @@ export default function DesktopWorkspace({
             />
           )}
 
-          {/* Order bar */}
+          {/* Order bar (frame 25): Contact Us + Add to Cart, or View cart (n) once something is in it */}
           {screen === "studio" && mode !== "ask" && (
-            <div className="h-20 shrink-0 border-t border-cb-border-default flex items-center px-6">
+            <div className="relative h-20 shrink-0 border-t border-cb-border-default flex items-center gap-3 px-6">
+              {contactOpen && (
+                <ContactMenu
+                  websiteUrl={websiteUrl}
+                  subject={`About ${design.name} · ${moodName}`}
+                  body={`Hi, I'm designing ${design.name} (${moodName}) in your Design Studio and have a question.\n\n`}
+                  onAiHelp={() => changeMode("ask")}
+                  onClose={() => setContactOpen(false)}
+                />
+              )}
               <button
-                onClick={() => setRequestOpen(true)}
-                className="flex-1 h-12 rounded-lg bg-cb-action text-white text-sm font-semibold hover:bg-cb-action-hover"
+                onClick={() => setContactOpen((v) => !v)}
+                aria-expanded={contactOpen}
+                className={`flex-1 h-12 rounded-lg border border-cb-primary text-sm font-semibold text-cb-primary hover:bg-cb-page ${contactOpen ? "bg-cb-surface-selected" : ""}`}
               >
-                Request Colourway
+                Contact Us
               </button>
+              {cart && cart.count > 0 ? (
+                <button onClick={() => void openCart()} className="flex-1 h-12 rounded-lg bg-cb-action text-white text-sm font-semibold hover:bg-cb-action-hover">
+                  View cart ({cart.count})
+                </button>
+              ) : (
+                <button
+                  onClick={() => (product ? setScreen("size") : setRequestOpen(true))}
+                  className="flex-1 h-12 rounded-lg bg-cb-action text-white text-sm font-semibold hover:bg-cb-action-hover"
+                >
+                  {product ? "Add to Cart" : "Request quote"}
+                </button>
+              )}
             </div>
           )}
         </div>
