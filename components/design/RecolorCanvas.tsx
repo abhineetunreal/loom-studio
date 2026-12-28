@@ -745,7 +745,19 @@ const RecolorCanvas = forwardRef<RecolorCanvasHandle, Props>(function RecolorCan
         const next = targetBufferSize();
         if (next.w !== last.w || next.h !== last.h) {
           last = next;
-          setDisplayVersion((v) => v + 1);
+          // A pure display-size change (zoom, crop, reflow) doesn't need a new
+          // render: the last finished frame is cached at supersampled resolution
+          // in offscreenRef, so redraw it into the resized buffer immediately.
+          // Only fall back to a full re-render when nothing has been drawn yet.
+          const cached = offscreenRef.current;
+          const ctx = cached ? canvas.getContext("2d") : null;
+          if (cached && ctx) {
+            if (canvas.width !== next.w) canvas.width = next.w;
+            if (canvas.height !== next.h) canvas.height = next.h;
+            ctx.drawImage(cached, 0, 0, next.w, next.h);
+          } else {
+            setDisplayVersion((v) => v + 1);
+          }
         }
       });
     });
@@ -825,9 +837,11 @@ const RecolorCanvas = forwardRef<RecolorCanvasHandle, Props>(function RecolorCan
       // If no texture pass will run, the flat recolor IS the final result — paint it.
       const willRunPhase2 = (textureEnabled || hasPhotoColors) && !!ssPixels;
       if (!willRunPhase2) {
-        const flatOffscreen = new OffscreenCanvas(width, height);
-        flatOffscreen.getContext("2d")!.putImageData(flatData, 0, 0);
-        ctx.drawImage(flatOffscreen, 0, 0, canvasW, canvasH);
+        if (!offscreenRef.current || offscreenRef.current.width !== width || offscreenRef.current.height !== height) {
+          offscreenRef.current = new OffscreenCanvas(width, height);
+        }
+        offscreenRef.current.getContext("2d")!.putImageData(flatData, 0, 0);
+        ctx.drawImage(offscreenRef.current, 0, 0, canvasW, canvasH);
         if (!cancelled && !renderCompleteFired.current) {
           renderCompleteFired.current = true;
           console.log("[Canvas] onRenderComplete (flat path)");

@@ -7,6 +7,7 @@
 // Both subtrees arrive as props; only the chosen one is mounted.
 
 import { useEffect, useState } from "react";
+import DesktopLoading from "./workspace/DesktopLoading";
 
 export default function ViewerSwitch({
   forced,
@@ -30,9 +31,12 @@ export default function ViewerSwitch({
 
   if (!choice) {
     return (
-      <div className="h-full w-full flex items-center justify-center text-sm text-cb-secondary">
-        Loading your design…
-      </div>
+      <>
+        <DesktopLoading />
+        <div className="h-full w-full flex items-center justify-center text-sm text-cb-secondary lg:hidden">
+          Loading your design…
+        </div>
+      </>
     );
   }
   return <>{choice === "desktop" ? desktop : mobile}</>;
