@@ -422,6 +422,7 @@ export default function DesktopWorkspace({
     }
     setRegionNote(null);
     setFills((f) => [...f, d]);
+    if (!replaying.current) setRedoFills([]);
     setFillToast(`${rowName(d.originalHex)} area is now ${d.yarn.name}`);
   };
 
@@ -431,18 +432,53 @@ export default function DesktopWorkspace({
     return () => clearTimeout(t);
   }, [fillToast]);
 
+  // Area fills undone with the Undo button are kept here so Redo can replay them.
+  const [redoFills, setRedoFills] = useState<RegionFillDelta[]>([]);
+  const replaying = useRef(false);
   const undoLastFill = () => {
-    if (canvasRef.current?.undoRegionFill()) setFills((f) => f.slice(0, -1));
+    const last = fills[fills.length - 1];
+    if (canvasRef.current?.undoRegionFill()) {
+      setFills((f) => f.slice(0, -1));
+      if (last) setRedoFills((r) => [...r, last]);
+    }
+  };
+  const redoLastFill = () => {
+    const last = redoFills[redoFills.length - 1];
+    if (!last) return;
+    setRedoFills((r) => r.slice(0, -1));
+    replaying.current = true;
+    canvasRef.current?.replayRegionFill(last.seedX, last.seedY, last.yarn);
+    replaying.current = false;
   };
 
   const clearFills = () => {
     canvasRef.current?.clearRegionFills();
     setFills([]);
+    setRedoFills([]);
   };
 
-  const handleUndo = () => (panelTab === "regional" && fills.length ? undoLastFill() : dispatch({ type: "undo" }));
+  const canUndo = state.past.length > 0 || fills.length > 0;
+  const canRedo = state.future.length > 0 || redoFills.length > 0;
+  const handleUndo = () => (fills.length ? undoLastFill() : dispatch({ type: "undo" }));
+  const handleRedo = () => (redoFills.length ? redoLastFill() : dispatch({ type: "redo" }));
   const handleReset = () => {
     setViewport(null); setCropDraft(null); dispatch({ type: "reset" }); clearFills(); };
+
+  // Keyboard: Ctrl/⌘+Z undo · Ctrl/⌘+Shift+Z or Ctrl+Y redo (not while typing).
+  const keyHandlers = useRef({ undo: handleUndo, redo: handleRedo });
+  useEffect(() => { keyHandlers.current = { undo: handleUndo, redo: handleRedo }; });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      const k = e.key.toLowerCase();
+      if (k === "z" && !e.shiftKey) { e.preventDefault(); keyHandlers.current.undo(); }
+      else if ((k === "z" && e.shiftKey) || k === "y") { e.preventDefault(); keyHandlers.current.redo(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const smallPixels = useDesignPixels(imageUrl, design.width, design.height);
   // Full-resolution copy for naming the area under the pointer (the fill runs at native resolution).
@@ -867,7 +903,7 @@ export default function DesktopWorkspace({
             >
             {cropDraft && view === "top" && <CropOverlay rect={cropDraft} onChange={setCropDraft} />}
             <div
-              className="absolute [&>div:first-child]:absolute [&>div:first-child]:inset-0"
+              className="absolute [&>div:first-child]:absolute [&>div:first-child]:inset-0 transition-[left,top,width,height] duration-300 ease-out"
               style={viewport && view === "top"
                 ? { left: `${(-viewport.x / viewport.w) * 100}%`, top: `${(-viewport.y / viewport.h) * 100}%`, width: `${100 / viewport.w}%`, height: `${100 / viewport.h}%` }
                 : { inset: 0 }}
@@ -946,8 +982,8 @@ export default function DesktopWorkspace({
             </div>
             )}
             <div className="bg-white shadow-card flex gap-0.5 h-12 items-center px-1.5 rounded-lg">
-              <IconBtn disabled={state.past.length === 0 && fills.length === 0} onClick={handleUndo}><I.Undo /></IconBtn>
-              <IconBtn disabled={state.future.length === 0} onClick={() => dispatch({ type: "redo" })}><I.Redo /></IconBtn>
+              <IconBtn disabled={!canUndo} onClick={handleUndo} title="Undo (Ctrl+Z)"><I.Undo /></IconBtn>
+              <IconBtn disabled={!canRedo} onClick={handleRedo} title="Redo (Ctrl+Shift+Z)"><I.Redo /></IconBtn>
               <span className="w-px h-5 bg-cb-border-default mx-0.5" />
               <TextBtn onClick={handleReset}><I.RotateCcw /> Reset</TextBtn>
               <TextBtn onClick={toggleCrop} disabled={view !== "top"} active={!!cropDraft}><I.Crop /> Crop</TextBtn>
@@ -1058,7 +1094,7 @@ export default function DesktopWorkspace({
               onApply={(m) => applyScheme(m, "ask-ai")}
             />
           ) : (
-          <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-3 pt-4 px-6">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain cb-scroll flex flex-col gap-3 pt-4 px-6">
             {mode === "auto" && (
               <AutoPanel
                 rows={rows}
@@ -1415,11 +1451,12 @@ function ModeBtn({ active, icon, label, onClick }: { active?: boolean; icon: Rea
 
 
 
-function IconBtn({ children, onClick, disabled }: { children: React.ReactNode; onClick?: () => void; disabled?: boolean }) {
+function IconBtn({ children, onClick, disabled, title }: { children: React.ReactNode; onClick?: () => void; disabled?: boolean; title?: string }) {
   return (
     <button
       onClick={onClick}
       disabled={disabled}
+      title={title}
       className={`size-8 rounded-lg flex items-center justify-center text-cb-primary hover:bg-cb-surface-muted ${
         disabled ? "opacity-35 cursor-not-allowed hover:bg-transparent" : ""
       }`}

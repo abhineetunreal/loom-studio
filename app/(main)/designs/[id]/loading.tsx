@@ -7,9 +7,13 @@
  * layout (canvas + palette + yarn picker) so there's no layout shift when
  * the real page replaces it.
  */
+import DesktopLoading from "@/components/design/workspace/DesktopLoading";
+
 export default function Loading() {
   return (
-    <div className="relative flex h-full overflow-hidden">
+    <>
+    <DesktopLoading />
+    <div className="relative flex h-full overflow-hidden lg:hidden">
       {/* Canvas area — matches CanvasZone's flex-col layout */}
       <div className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden bg-[#e8e5dd]">
         <div className="flex-1 flex items-center justify-center">
@@ -25,6 +29,7 @@ export default function Loading() {
       {/* Yarn picker placeholder — matches InlineYarnPicker column */}
       <div className="shrink-0 w-[16%] min-w-[200px] border-l border-stone-200 bg-white" />
     </div>
+    </>
   );
 }
 
