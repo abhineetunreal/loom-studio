@@ -38,6 +38,8 @@ import { RegionalPanel, type PickedRegion } from "./RegionalPanel";
 import { MoodPanel, type Mood } from "./MoodPanel";
 import { SizePanel, priceFor, type SizeChoice, type Finish } from "./SizePanel";
 import { parseSizeLabel } from "@/lib/rug-sizing";
+import { cartCall, cartAvailable, type Cart } from "@/lib/cart-bridge";
+import { CartModal, CartToast } from "./CartModal";
 import { CropOverlay, type CropRect } from "./CropOverlay";
 import { roomColourName } from "./roomPhotos";
 import type { WooProduct } from "@/lib/woo-product";
@@ -199,6 +201,24 @@ export default function DesktopWorkspace({
   }, [product]);
   const [sizeChoice, setSizeChoice] = useState<SizeChoice>({ kind: "standard", index: defaultSizeIndex });
   const [finish, setFinish] = useState<Finish>({ edge: "with fringe", edgeNote: "", antiSkid: false });
+  // The website cart, through the embed bridge (cb-studio-cart-bridge.php).
+  const [cart, setCart] = useState<Cart | null>(null);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [cartBusy, setCartBusy] = useState(false);
+  const [cartError, setCartError] = useState<string | null>(null);
+  const [cartToast, setCartToast] = useState<string | null>(null);
+  const [cartPreviews, setCartPreviews] = useState<Record<string, { image: string | null; cols: string[] }>>({});
+  const bridgeRef = useRef<boolean | null>(null);
+  const cartDo = async (action: Parameters<typeof cartCall>[0], payload: Record<string, unknown>) => {
+    setCartBusy(true); setCartError(null);
+    try { const c = await cartCall(action, payload); setCart(c); return c; }
+    catch (e) { const msg = e instanceof Error ? e.message : "Cart error"; setCartError(msg); if (action === "add") setOrderNote(msg); return null; }
+    finally { setCartBusy(false); }
+  };
+  const goTop = (url: string) => {
+    if (window.top && window.top !== window) { try { window.top.location.href = url; } catch { window.open(url, "_blank", "noopener"); } }
+    else window.location.href = url;
+  };
   const [placing, setPlacing] = useState(false);
   const [orderNote, setOrderNote] = useState<string | null>(null);
 
@@ -668,6 +688,10 @@ export default function DesktopWorkspace({
     applyScheme(m.map, "mood");
   };
   const moodName = moods.find((m) => m.id === moodId)?.name ?? "Original";
+  const cartLine = () => {
+    const last = cart?.items[cart.items.length - 1];
+    return last ? `${last.colourway_name?.split(" · ")[0] || last.name}, ${last.size}` : design.name;
+  };
 
   const addToCart = async () => {
     setOrderNote(null);
@@ -676,30 +700,46 @@ export default function DesktopWorkspace({
     setPlacing(true);
     try {
       const link = await createShareLink();
-      // Hand over to the product page: size, finish and add-on are preselected there,
-      // the colourway is remembered by the website (cb-colourway-cart.php) and attached
-      // when the rug goes into the cart.
-      const params = new URLSearchParams({
-        cb_colourway: link,
-        cb_colourway_name: `${design.name} · ${moodName}`,
-      });
+      const size = sizeChoice.kind === "standard" ? product.sizes[Math.min(sizeChoice.index, product.sizes.length - 1)] : null;
+      const colourwayName = `${design.name} · ${moodName}`;
+
+      // Preferred: add to the website's cart in place through the embed bridge.
+      if (bridgeRef.current == null) bridgeRef.current = await cartAvailable();
+      if (bridgeRef.current) {
+        const before = new Set((cart?.items ?? []).map((i) => i.key));
+        const payload: Record<string, unknown> = {
+          product_id: product.productId,
+          quantity: 1,
+          cb_edge: finish.edge,
+          cb_colourway: link,
+          cb_colourway_name: colourwayName,
+        };
+        if (sizeChoice.kind === "custom") { payload.cb_custom_w = sizeChoice.w; payload.cb_custom_l = sizeChoice.l; payload.variation_id = product.sizes[0]?.variationId; }
+        else if (size?.variationId) payload.variation_id = size.variationId;
+        if (finish.edge === "custom edge" && finish.edgeNote.trim()) payload.cb_edge_note = finish.edgeNote.trim();
+        if (finish.antiSkid) payload.cb_addon = "antiskid";
+        const c = await cartDo("add", payload);
+        if (!c) return; // the note carries the cart's reason
+        const added = c.items.find((i) => !before.has(i.key)) ?? c.items[c.items.length - 1];
+        if (added) {
+          const image = canvasRef.current?.getSnapshot(600, "jpeg", 0.8) ?? null;
+          setCartPreviews((m) => ({ ...m, [added.key]: { image, cols: moods.find((m2) => m2.id === moodId)?.cols ?? [] } }));
+        }
+        setCartOpen(true);
+        return;
+      }
+
+      // Fallback (studio opened outside the website): hand over to the product page,
+      // where size, finish and add-on are preselected and the colourway is remembered.
+      const params = new URLSearchParams({ cb_colourway: link, cb_colourway_name: colourwayName });
       if (sizeChoice.kind === "custom") {
         params.set("cb_custom_w", String(sizeChoice.w));
         params.set("cb_custom_l", String(sizeChoice.l));
-      } else {
-        const size = product.sizes[Math.min(sizeChoice.index, product.sizes.length - 1)];
-        if (size.label && size.label !== "Standard") params.set("attribute_size", size.label);
-      }
+      } else if (size?.label && size.label !== "Standard") params.set("attribute_size", size.label);
       params.set("cb_edge", finish.edge);
       if (finish.edge === "custom edge" && finish.edgeNote.trim()) params.set("cb_edge_note", finish.edgeNote.trim());
       if (finish.antiSkid) params.set("cb_addon", "antiskid");
-      const url = `${product.permalink}${product.permalink.includes("?") ? "&" : "?"}${params.toString()}`;
-      // Inside the website's iframe the shop lives in the parent page; a user click lets us navigate it.
-      if (window.top && window.top !== window) {
-        try { window.top.location.href = url; } catch { window.open(url, "_blank", "noopener"); }
-      } else {
-        window.location.href = url;
-      }
+      goTop(`${product.permalink}${product.permalink.includes("?") ? "&" : "?"}${params.toString()}`);
     } catch (e) {
       setOrderNote(e instanceof Error ? e.message : "Couldn't start the order");
     } finally {
@@ -812,6 +852,24 @@ export default function DesktopWorkspace({
 
   return (
     <div className="fixed inset-0 z-40 bg-cb-page flex flex-col overflow-hidden font-sans text-cb-primary">
+      {cartOpen && cart && (
+        <CartModal
+          cart={cart}
+          busy={cartBusy}
+          error={cartError}
+          previews={cartPreviews}
+          onQty={(key, qty) => void cartDo("qty", { key, quantity: qty })}
+          onRemove={(key) => void cartDo("remove", { key })}
+          onEdit={() => { setCartOpen(false); setScreen("size"); }}
+          onNote={(key, note) => void cartDo("note", { key, note })}
+          onCoupon={(code) => void cartDo("coupon", { code })}
+          onRemoveCoupon={(code) => void cartDo("uncoupon", { code })}
+          onCheckout={() => goTop(cart.checkout_url)}
+          onRequestColourway={() => { setCartOpen(false); setRequestOpen(true); }}
+          onKeepShopping={() => { setCartOpen(false); setCartToast(cartLine()); }}
+          onClose={() => { setCartOpen(false); setCartToast(cartLine()); }}
+        />
+      )}
       {/* ── Progress stepper: 64 high (48 on short windows), side padding 120 ≥1440 / 48 below.
              Auto-hides while working; the top edge or the step chip brings it back. ── */}
       <div
@@ -1027,6 +1085,8 @@ export default function DesktopWorkspace({
               </div>
             </div>
           </div>
+
+          {cartToast && cart && <CartToast line={cartToast} onView={() => goTop(cart.cart_url)} onClose={() => setCartToast(null)} />}
 
           {/* Help buttons · 44px, 16 from the left and bottom of the canvas, 8 apart (screensize guide) */}
           <div className="absolute left-4 bottom-4 z-10 flex flex-col gap-2">
