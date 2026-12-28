@@ -1089,7 +1089,7 @@ export default function DesktopWorkspace({
           {cartToast && cart && <CartToast line={cartToast} onView={() => goTop(cart.cart_url)} onClose={() => setCartToast(null)} />}
 
           {/* Help buttons · 44px, 16 from the left and bottom of the canvas, 8 apart (screensize guide) */}
-          <div className="absolute left-4 bottom-4 z-10 flex flex-col gap-2">
+          <div className={`absolute left-4 z-10 flex flex-col gap-2 ${screen === "studio" ? "bottom-4" : "bottom-[97px]"}`}>
             <button onClick={() => window.dispatchEvent(new CustomEvent("cb:report-problem"))} title="Report a problem" aria-label="Report a problem" className="size-11 rounded-full bg-cb-action text-white flex items-center justify-center shadow-card hover:bg-cb-action-hover"><I.Bug width={18} height={18} /></button>
             <button onClick={openChat} title="Chat with us" aria-label="Chat with us" className="size-11 rounded-full bg-cb-action text-white flex items-center justify-center shadow-card hover:bg-cb-action-hover"><I.MessageCircle width={18} height={18} /></button>
           </div>
