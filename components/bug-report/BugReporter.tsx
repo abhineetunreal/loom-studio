@@ -64,6 +64,13 @@ export default function BugReporter() {
     try { setShot(await downscale(file)); } catch { /* ignore bad image */ }
   }, []);
 
+  // The desktop tool hides the launcher and opens the form through this event.
+  useEffect(() => {
+    const onOpen = () => { reset(); setOpen(true); };
+    window.addEventListener("cb:report-problem", onOpen);
+    return () => window.removeEventListener("cb:report-problem", onOpen);
+  }, [reset]);
+
   // Paste-to-attach anywhere in the modal.
   useEffect(() => {
     if (!open) return;
@@ -113,7 +120,7 @@ export default function BugReporter() {
       {/* Launcher */}
       <button
         onClick={() => { reset(); setOpen(true); }}
-        className="fixed bottom-4 right-4 z-[9998] flex items-center gap-2 px-3.5 py-2 rounded-full bg-stone-900 text-white text-[13px] shadow-lg hover:bg-stone-800 transition-colors"
+        className="fixed bottom-4 right-4 z-[9998] flex items-center gap-2 px-3.5 py-2 rounded-full bg-stone-900 text-white text-[13px] shadow-lg hover:bg-stone-800 transition-colors [[data-desktop-tool]_&]:hidden"
         aria-label="Report a problem"
       >
         <BugIcon />

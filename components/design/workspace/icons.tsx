@@ -179,3 +179,5 @@ export const Mic = (p: P) => base(<><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0
 export const ArrowUp = (p: P) => base(<><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></>, p);
 
 export const Heart = (p: P) => base(<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />, p);
+export const Bug = (p: P) => base(<><path d="m8 2 1.88 1.88"/><path d="M14.12 3.88 16 2"/><path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9"/><path d="M6.53 9C4.6 8.8 3 7.1 3 5"/><path d="M6 13H2"/><path d="M3 21c0-2.1 1.7-3.9 3.8-4"/><path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"/><path d="M22 13h-4"/><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/></>, p);
+export const MessageCircle = (p: P) => base(<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />, p);
