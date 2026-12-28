@@ -11,18 +11,17 @@ const STEPS = [
   {
     number: 2,
     title: "Customise",
-    description: "Choose wool colours and a rug size.",
+    description: "Pick a mood, then change any colour with real wool yarn.",
   },
   {
     number: 3,
-    title: "Save & consult",
-    description:
-      "Save your favourites and consult with us before you decide",
+    title: "Pick a size",
+    description: "Standard sizes with prices, or your own custom size.",
   },
   {
     number: 4,
-    title: "Place order",
-    description: "40 days to hand-knot after you approve the colour.",
+    title: "Save and checkout",
+    description: "Save favourites, then check out — 40 days to hand-knot after you approve the colour.",
   },
 ];
 

@@ -8,8 +8,8 @@ type StepDef = {
 const STEPS: StepDef[] = [
   { number: 1, label: "Choose a design" },
   { number: 2, label: "Customise" },
-  { number: 3, label: "Save & compare" },
-  { number: 4, label: "Place order" },
+  { number: 3, label: "Pick a size" },
+  { number: 4, label: "Save and checkout" },
 ];
 
 type Props = {
