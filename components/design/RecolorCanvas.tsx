@@ -73,8 +73,15 @@ const renderWorker = {
   ready: false,
   failed: false,
   initPromise: null as Promise<boolean> | null,
-  // The currently-mounted canvas sets this to receive render results.
-  resultHandler: null as ((d: WorkerResult) => void) | null,
+  // Mounted canvases register here to receive render results. More than one
+  // RecolorCanvas can be mounted at once — the mobile and desktop layouts each
+  // render one, with CSS hiding the inactive layout — so this must be a SET,
+  // not a single slot. With a single slot the last instance to mount silently
+  // stole every result, leaving the other canvas painting a stale, off-by-one
+  // frame (committed colour appeared only after Undo, etc). Each instance
+  // filters by its own monotonic reqId, so delivering every message to every
+  // handler is safe: only the instance that posted a given reqId draws it.
+  resultHandlers: new Set<(d: WorkerResult) => void>(),
 
   init(detailMapUrl: string): Promise<boolean> {
     if (this.failed) return Promise.resolve(false);
@@ -96,7 +103,7 @@ const renderWorker = {
             this.ready = true;
             resolve(true);
           } else if (d?.type === "rendered" || d?.type === "error") {
-            this.resultHandler?.(d as WorkerResult);
+            for (const h of this.resultHandlers) h(d as WorkerResult);
           }
         };
         w.onerror = () => { clearTimeout(timeout); this.failed = true; resolve(false); };
@@ -848,9 +855,9 @@ const RecolorCanvas = forwardRef<RecolorCanvasHandle, Props>(function RecolorCan
         onRenderComplete?.();
       }
     };
-    renderWorker.resultHandler = draw;
+    renderWorker.resultHandlers.add(draw);
     return () => {
-      if (renderWorker.resultHandler === draw) renderWorker.resultHandler = null;
+      renderWorker.resultHandlers.delete(draw);
     };
   }, [width, height, onRenderComplete]);
 
