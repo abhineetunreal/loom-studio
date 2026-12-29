@@ -72,7 +72,7 @@ export function CartModal({ cart, busy, error, previews, onQty, onRemove, onEdit
                     <div className="flex items-start justify-between gap-4">
                       <div className="min-w-0">
                         <p className="text-[17px] font-semibold truncate">{it.colourway_name ? it.colourway_name.split(" · ")[0] : it.name}</p>
-                        <p className="text-sm text-cb-secondary">{it.size}{it.colourway_name ? " · Your own colourway" : ""}{it.edge ? ` · ${it.edge}` : ""}{it.addon === "antiskid" ? " · anti-skid mat" : ""}</p>
+                        <p className="text-sm text-cb-secondary">{it.size}{it.colourway_name ? ` · ${it.colourway_name.split(" · ")[1] || "Your own colourway"}` : ""}{it.edge ? ` · ${it.edge}` : ""}{it.addon === "antiskid" ? " · anti-skid mat" : ""}</p>
                       </div>
                       <p className="text-xl font-semibold shrink-0">{formatMoney(it.line_total, sym)}</p>
                     </div>
