@@ -2,7 +2,7 @@
 /**
  * Plugin Name: CB Studio Cart Bridge
  * Description: Lets the Design Studio iframe (studio.carpetsbazaar.com) add to and read the real WooCommerce cart of the page it is embedded in. The parent page forwards postMessage requests to a small REST API on this site, so the cart, coupons and checkout stay WooCommerce's.
- * Version: 1.0.0
+ * Version: 1.1.0
  *
  * Install: copy to wp-content/mu-plugins/ (same step as cb-colourway-cart.php).
  *
@@ -39,6 +39,7 @@ function cb_studio_cart_handle($action, WP_REST_Request $req) {
     if (WC()->session && !WC()->session->has_session()) WC()->session->set_customer_session_cookie(true);
     $p = $req->get_json_params() ?: [];
     $cart = WC()->cart;
+    $cart->get_cart(); // REST runs after wp_loaded: load the cart from the session before touching it
     try {
         switch ($action) {
             case 'add':
@@ -106,13 +107,22 @@ function cb_studio_cart_snapshot($cart) {
             foreach ($ci['variation'] as $k => $v) { if (stripos($k, 'size') !== false) { $size = $v; break; } }
             if (!$size) $size = implode(', ', array_values($ci['variation']));
         }
-        if (!empty($ci['cb_custom_w']) && !empty($ci['cb_custom_l'])) $size = $ci['cb_custom_w'] . ' × ' . $ci['cb_custom_l'] . ' ft (custom)';
-        elseif (!empty($ci['custom_w']) && !empty($ci['custom_l'])) $size = $ci['custom_w'] . ' × ' . $ci['custom_l'] . ' ft (custom)';
+        // The theme attaches a custom size as its own item-data row ("size: 9 × 12 ft (custom)");
+        // read it from there so we don't depend on the theme's cart-item keys.
+        foreach ((array) apply_filters('woocommerce_get_item_data', [], $ci) as $row) {
+            if (!empty($row['key']) && stripos((string) $row['key'], 'size') !== false && !empty($row['value'])) {
+                $size = wp_strip_all_tags((string) $row['value']);
+                break;
+            }
+        }
+        // Parent product name: the variation's own name carries the base size ("… - 2'x3'"),
+        // which is wrong for custom-size lines.
+        $parent = wc_get_product((int) $ci['product_id']);
         $items[] = [
             'key'            => $key,
             'product_id'     => (int) $ci['product_id'],
             'variation_id'   => (int) $ci['variation_id'],
-            'name'           => $prod ? wp_strip_all_tags($prod->get_name()) : '',
+            'name'           => wp_strip_all_tags($parent ? $parent->get_name() : ($prod ? $prod->get_name() : '')),
             'qty'            => (int) $ci['quantity'],
             'size'           => html_entity_decode($size, ENT_QUOTES),
             'unit'           => (float) ($ci['quantity'] ? $ci['line_total'] / $ci['quantity'] : 0),
@@ -141,14 +151,18 @@ function cb_studio_cart_snapshot($cart) {
 }
 
 // ── 2. Edge finish / add-on / note on the cart line: price, display, order meta ──
+// Runs last: the theme reprices custom-size lines on this same hook, and that must come first.
+// Re-applies whenever something else has reset the price, never twice on the same price.
 add_action('woocommerce_before_calculate_totals', function ($cart) {
     foreach ($cart->get_cart() as $ci) {
-        if (($ci['cb_addon'] ?? '') === 'antiskid' && empty($ci['data']->cb_addon_applied)) {
-            $ci['data']->set_price((float) $ci['data']->get_price() + CB_ANTI_SKID_PRICE);
-            $ci['data']->cb_addon_applied = true;
-        }
+        if (($ci['cb_addon'] ?? '') !== 'antiskid' || empty($ci['data'])) continue;
+        $p = $ci['data'];
+        $cur = (float) $p->get_price();
+        if (isset($p->cb_addon_final) && abs((float) $p->cb_addon_final - $cur) < 0.005) continue;
+        $p->set_price($cur + CB_ANTI_SKID_PRICE);
+        $p->cb_addon_final = $cur + CB_ANTI_SKID_PRICE;
     }
-}, 20);
+}, PHP_INT_MAX);
 add_filter('woocommerce_get_item_data', function ($item_data, $ci) {
     if (!empty($ci['cb_edge']))      $item_data[] = ['key' => 'Edge finish', 'value' => wc_clean($ci['cb_edge']) . (!empty($ci['cb_edge_note']) ? ' — ' . wc_clean($ci['cb_edge_note']) : '')];
     if (($ci['cb_addon'] ?? '') === 'antiskid') $item_data[] = ['key' => 'Add-on', 'value' => 'Anti-skid mat (+' . wc_price(CB_ANTI_SKID_PRICE) . ')'];
