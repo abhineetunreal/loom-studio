@@ -39,6 +39,7 @@ function cb_studio_cart_handle($action, WP_REST_Request $req) {
     if (WC()->session && !WC()->session->has_session()) WC()->session->set_customer_session_cookie(true);
     $p = $req->get_json_params() ?: [];
     $cart = WC()->cart;
+    $cart->get_cart(); // REST runs after wp_loaded: load the cart from the session before touching it
     try {
         switch ($action) {
             case 'add':
