@@ -91,7 +91,7 @@ export default function SubmissionForm({
       <div
         role="dialog"
         aria-modal
-        aria-label="Request this colorway"
+        aria-label="Request this colourway"
         className="fixed z-50 inset-x-4 top-1/2 -translate-y-1/2 max-w-md mx-auto bg-white rounded-2xl shadow-2xl overflow-hidden"
       >
         {status === "success" ? (
@@ -100,7 +100,7 @@ export default function SubmissionForm({
           <form onSubmit={handleSubmit}>
             {/* Header */}
             <div className="flex items-center justify-between px-5 pt-5 pb-4 border-b border-stone-100">
-              <h2 className="font-semibold text-stone-900">Request this colorway</h2>
+              <h2 className="font-semibold text-stone-900">Request this colourway</h2>
               <button
                 type="button"
                 onClick={onClose}
