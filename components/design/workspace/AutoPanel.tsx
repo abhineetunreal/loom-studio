@@ -3,7 +3,7 @@
 // Auto Mode panel (Figma 45:426): Style of change → Colours from → Generate four.
 // Results appear as four preview cards; clicking one applies it to the rug.
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { YarnOption } from "@/types";
 import { AUTO_STYLES, generateColorways, type AutoStyle } from "@/lib/workspace-colorways";
 import { renderPreview, type SmallPixels } from "./useDesignPixels";
@@ -30,8 +30,10 @@ export default function AutoPanel({
 }) {
   const libraries = useMemo(() => Array.from(new Set(yarns.map((y) => y.library ?? "Default"))).sort(), [yarns]);
   const [style, setStyle] = useState<AutoStyle>("full");
+  const resultsRef = useRef<HTMLDivElement>(null);
   const [library, setLibrary] = useState<string>(() => (libraries.includes(defaultLibrary) ? defaultLibrary : (libraries[0] ?? "")));
   const [results, setResults] = useState<{ map: Record<string, YarnOption>; preview: string }[]>([]);
+  useEffect(() => { if (results.length) resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [results]);
   const [applied, setApplied] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -99,7 +101,7 @@ export default function AutoPanel({
       </button>
 
       {results.length > 0 && (
-        <div className="shrink-0 flex flex-col gap-2.5">
+        <div ref={resultsRef} className="shrink-0 flex flex-col gap-2.5">
           <p className="text-[13px] font-semibold text-cb-primary">Pick one to try it on the rug</p>
           <div className="grid grid-cols-2 gap-2.5">
             {results.map((r, i) => (
