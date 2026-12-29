@@ -101,9 +101,13 @@ export function RoomView({ snapshot, aspect, photo, placement, onPlacement, pins
 
       {/* Drop target while the rug is dragged in from the panel (226:35622) */}
       {!placement && (
-        <div className={`absolute left-[8%] right-[8%] bottom-[14%] h-[26%] rounded-sm border-2 border-dashed flex items-center justify-center transition-colors ${over === "rug" ? "border-white bg-white/70" : "border-white/70 bg-white/35"}`}>
-          <span className="bg-cb-action text-white text-[13px] font-semibold px-3.5 py-2 rounded-full">Drop your rug here</span>
-        </div>
+        <button
+          type="button"
+          onClick={() => onPlacement({ x: 0.5, y: 0.76, w: 0.78 })}
+          className={`absolute left-[8%] right-[8%] bottom-[14%] h-[26%] rounded-sm border-2 border-dashed flex items-center justify-center transition-colors cursor-pointer ${over === "rug" ? "border-white bg-white/70" : "border-white/70 bg-white/35 hover:bg-white/55"}`}
+        >
+          <span className="bg-cb-action text-white text-[13px] font-semibold px-3.5 py-2 rounded-full">Place your rug here</span>
+        </button>
       )}
 
       {/* Room colour pins (226:35799…) */}

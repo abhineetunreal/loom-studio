@@ -970,7 +970,7 @@ export default function DesktopWorkspace({
               ? !roomPhoto
                 ? "Upload a picture of your space to visualise."
                 : !placement
-                ? "Drag your rug from the panel and drop it on the floor."
+                ? "Click the floor to place your rug, then drag it to move or pull a corner to resize."
                 : roomPins.length
                 ? "Your rug is in place. Pick a colour from your room to try it on the rug."
                 : "Your rug is in the room. Drag it to move it, or pull a corner to resize."
