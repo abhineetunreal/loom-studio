@@ -2,7 +2,7 @@
 /**
  * Plugin Name: CB Studio Cart Bridge
  * Description: Lets the Design Studio iframe (studio.carpetsbazaar.com) add to and read the real WooCommerce cart of the page it is embedded in. The parent page forwards postMessage requests to a small REST API on this site, so the cart, coupons and checkout stay WooCommerce's.
- * Version: 1.1.0
+ * Version: 1.1.1
  *
  * Install: copy to wp-content/mu-plugins/ (same step as cb-colourway-cart.php).
  *
@@ -65,7 +65,7 @@ function cb_studio_cart_handle($action, WP_REST_Request $req) {
                 $key = $cart->add_to_cart($pid, $qty, $vid, $variation, $data);
                 if (!$key) {
                     $notices = wc_get_notices('error'); wc_clear_notices();
-                    $msg = $notices ? wp_strip_all_tags($notices[0]['notice']) : 'Could not add to cart';
+                    $msg = $notices ? html_entity_decode(wp_strip_all_tags($notices[0]['notice']), ENT_QUOTES) : 'Could not add to cart';
                     return new WP_Error('add_failed', $msg, ['status' => 400]);
                 }
                 break;
@@ -83,7 +83,7 @@ function cb_studio_cart_handle($action, WP_REST_Request $req) {
             case 'coupon':
                 if (!$cart->apply_coupon(wc_format_coupon_code($p['code'] ?? ''))) {
                     $notices = wc_get_notices('error'); wc_clear_notices();
-                    return new WP_Error('coupon', $notices ? wp_strip_all_tags($notices[0]['notice']) : 'Coupon not valid', ['status' => 400]);
+                    return new WP_Error('coupon', $notices ? html_entity_decode(wp_strip_all_tags($notices[0]['notice']), ENT_QUOTES) : 'Coupon not valid', ['status' => 400]);
                 }
                 wc_clear_notices();
                 break;
