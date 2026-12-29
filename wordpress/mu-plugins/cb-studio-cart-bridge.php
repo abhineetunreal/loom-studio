@@ -2,7 +2,7 @@
 /**
  * Plugin Name: CB Studio Cart Bridge
  * Description: Lets the Design Studio iframe (studio.carpetsbazaar.com) add to and read the real WooCommerce cart of the page it is embedded in. The parent page forwards postMessage requests to a small REST API on this site, so the cart, coupons and checkout stay WooCommerce's.
- * Version: 1.1.1
+ * Version: 1.1.2
  *
  * Install: copy to wp-content/mu-plugins/ (same step as cb-colourway-cart.php).
  *
@@ -161,6 +161,7 @@ add_action('woocommerce_before_calculate_totals', function ($cart) {
         if (isset($p->cb_addon_final) && abs((float) $p->cb_addon_final - $cur) < 0.005) continue;
         $p->set_price($cur + CB_ANTI_SKID_PRICE);
         $p->cb_addon_final = $cur + CB_ANTI_SKID_PRICE;
+        $p->cb_price_fixed = true; // tells cb-sale-manager not to discount this line again
     }
 }, PHP_INT_MAX);
 add_filter('woocommerce_get_item_data', function ($item_data, $ci) {
