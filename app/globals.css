@@ -132,3 +132,6 @@ body {
 /* Hide scrollbars on horizontal chip/card rows (mobile) */
 .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Regional Select: paint-brush cursor over the rug (Figma 199:31118). Hotspot = brush tip. */
+[data-cursor="brush"] canvas { cursor: url("/cursors/brush.svg") 3 29, crosshair; }

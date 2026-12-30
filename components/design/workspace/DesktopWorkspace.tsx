@@ -179,13 +179,6 @@ export default function DesktopWorkspace({
     document.body.dataset.desktopTool = "1";
     return () => { delete document.body.dataset.desktopTool; };
   }, []);
-  const openChat = () => {
-    if (window.parent && window.parent !== window) {
-      window.parent.postMessage({ type: "loom-studio:open-chat" }, "*");
-    } else {
-      (window as unknown as { Tawk_API?: { maximize?: () => void } }).Tawk_API?.maximize?.();
-    }
-  };
 
   // Steps bar slides away once the person starts working; the top edge or
   // the small step chip brings it back.
@@ -821,9 +814,9 @@ export default function DesktopWorkspace({
   // rendered directly under the selected row.
   const suggestedPanel = (hex: string) =>
     selectedHex === hex && mode === "manual" && (
-              <div className="shrink-0 rounded-xl bg-cb-surface-selected p-3 -mt-1">
-                <div className="flex items-center justify-between mb-2">
-                  <p className="text-xs font-medium text-cb-secondary">Suggested Colours for <span className="text-cb-primary font-semibold">{rowName(selectedHex)}</span></p>
+              <div className="shrink-0 flex flex-col gap-1.5">
+                <div className="flex items-center justify-between pl-3 pr-1">
+                  <p className="text-xs text-cb-secondary">Suggested Colours for <span className="text-cb-primary font-semibold">{rowName(selectedHex)}</span></p>
                   <button className="text-xs text-cb-secondary hover:text-cb-primary" onClick={() => { setSelectedHex(null); setHighlightHex(null); }}>Done</button>
                 </div>
                 {locked.has(selectedHex) && (
@@ -847,7 +840,7 @@ export default function DesktopWorkspace({
                 <button
                   onClick={() => setPaletteOpen(true)}
                   disabled={locked.has(selectedHex)}
-                  className="mt-3 w-full h-9 rounded-lg bg-white border border-cb-border-default text-[13px] font-semibold text-cb-primary flex items-center justify-center gap-2 hover:bg-cb-page disabled:opacity-40"
+                  className="mt-1.5 w-full h-9 rounded-lg bg-[#dbcec5] text-[13px] font-semibold text-cb-primary flex items-center justify-center gap-2 hover:bg-[#d2c3b9] disabled:opacity-40"
                 >
                   <I.LayoutGrid /> Browse all colours
                 </button>
@@ -1004,6 +997,7 @@ export default function DesktopWorkspace({
               style={viewport && view === "top"
                 ? { left: `${(-viewport.x / viewport.w) * 100}%`, top: `${(-viewport.y / viewport.h) * 100}%`, width: `${100 / viewport.w}%`, height: `${100 / viewport.h}%` }
                 : { inset: 0 }}
+              data-cursor={panelTab === "regional" && view === "top" ? "brush" : undefined}
             >
               <RecolorCanvas
                 ref={canvasRef}
@@ -1072,7 +1066,7 @@ export default function DesktopWorkspace({
           {/* Controls · 48 each · two rows 12 apart; one row on short windows that are ≥1280 wide */}
           <div className="shrink-0 self-center flex flex-col items-center gap-3 [@media(max-height:859px)_and_(min-width:1280px)]:flex-row">
             {screen === "studio" && (
-            <div className="bg-white shadow-card flex gap-3 items-center h-12 px-[15px] rounded-lg">
+            <div className="bg-white shadow-card flex gap-3 items-center h-12 px-[15px] rounded-lg [@media(max-height:859px)_and_(min-width:1280px)]:order-last">
               <ModeBtn active={mode === "manual"} icon={<I.Pencil />} label="Manual" onClick={() => changeMode("manual")} />
               <ModeBtn active={mode === "auto"} icon={<I.Wand />} label="Auto" onClick={() => changeMode("auto")} />
               <ModeBtn active={mode === "ask"} icon={<I.Sparkles />} label="Ask Ai" onClick={() => changeMode("ask")} />
@@ -1084,7 +1078,8 @@ export default function DesktopWorkspace({
               <span className="w-px h-5 bg-cb-border-default mx-0.5" />
               <TextBtn onClick={handleReset}><I.RotateCcw /> Reset</TextBtn>
               <TextBtn onClick={toggleCrop} disabled={view !== "top"} active={!!cropDraft}><I.Crop /> Crop</TextBtn>
-              <div className="bg-white shadow-card flex gap-0.5 h-12 items-center px-1.5 rounded-[24px] -mr-1.5">
+              <span className="w-px h-5 bg-cb-border-default mx-0.5" />
+              <div className="flex gap-0.5 h-12 items-center">
                 <IconBtn disabled={zoomPct <= 100 || view !== "top"} onClick={() => setZoom(zoomPct - 25)}><I.Minus /></IconBtn>
                 <span className="text-[13px] font-medium w-11 text-center">{zoomPct}%</span>
                 <IconBtn disabled={zoomPct >= 400 || view !== "top"} onClick={() => setZoom(zoomPct + 25)}><I.Plus /></IconBtn>
@@ -1097,7 +1092,6 @@ export default function DesktopWorkspace({
           {/* Help buttons · 44px, 16 from the left and bottom of the canvas, 8 apart (screensize guide) */}
           <div className={`absolute left-4 z-10 flex flex-col gap-2 ${screen === "studio" ? "bottom-4" : "bottom-[97px]"}`}>
             <button onClick={() => window.dispatchEvent(new CustomEvent("cb:report-problem"))} title="Report a problem" aria-label="Report a problem" className="size-11 rounded-full bg-cb-action text-white flex items-center justify-center shadow-card hover:bg-cb-action-hover"><I.Bug width={18} height={18} /></button>
-            <button onClick={openChat} title="Chat with us" aria-label="Chat with us" className="size-11 rounded-full bg-cb-action text-white flex items-center justify-center shadow-card hover:bg-cb-action-hover"><I.MessageCircle width={18} height={18} /></button>
           </div>
 
           {/* Design Studio banner (16:2715) · mood and size screens */}
@@ -1312,11 +1306,15 @@ export default function DesktopWorkspace({
                 const sel = selectedHex === entry.hex;
                 const isLocked = locked.has(entry.hex);
                 const isShown = highlightHex === entry.hex;
+                const expanded = sel && mode === "manual";
                 return (
-                  <React.Fragment key={entry.hex}>
                   <div
-                    className={`group flex gap-3 h-12 items-center pl-2.5 pr-2 rounded-[10px] cursor-pointer ${
-                      sel ? "bg-cb-surface-selected" : "hover:bg-cb-page"
+                    key={entry.hex}
+                    className={expanded ? "rounded-[10px] bg-cb-page border-[1.5px] border-[#e6e1d8] pl-[10px] pr-2 pt-[10px] pb-2.5 flex flex-col gap-3 shrink-0" : "contents"}
+                  >
+                  <div
+                    className={`group flex gap-3 items-center cursor-pointer ${
+                      expanded ? "h-9 px-0" : `h-12 pl-2.5 pr-2 rounded-[10px] ${sel ? "bg-cb-surface-selected" : "hover:bg-cb-page"}`
                     }`}
                     onClick={() => selectRow(entry.hex)}
                   >
@@ -1359,7 +1357,7 @@ export default function DesktopWorkspace({
                     </div>
                   </div>
                   {suggestedPanel(entry.hex)}
-                  </React.Fragment>
+                  </div>
                 );
               })}
             </div>
