@@ -16,9 +16,11 @@ type Props = {
   body: string;
   onAiHelp: () => void;
   onClose: () => void;
+  /** Where the menu sits relative to its parent: above the order bar (default) or under the ? button. */
+  placement?: "above-left" | "below-right";
 };
 
-export function ContactMenu({ websiteUrl, subject, body, onAiHelp, onClose }: Props) {
+export function ContactMenu({ websiteUrl, subject, body, onAiHelp, onClose, placement = "above-left" }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onDown = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose(); };
@@ -36,7 +38,7 @@ export function ContactMenu({ websiteUrl, subject, body, onAiHelp, onClose }: Pr
 
   const item = "flex items-center gap-3 px-3 h-12 rounded-lg text-[14px] leading-5 font-medium text-cb-primary hover:bg-cb-page w-full text-left";
   return (
-    <div ref={ref} role="menu" className="absolute left-6 bottom-[88px] z-20 w-[200px] bg-white rounded-[14px] shadow-menu p-1.5 overflow-hidden">
+    <div ref={ref} role="menu" className={`absolute z-30 w-[200px] bg-white rounded-[14px] shadow-menu p-1.5 overflow-hidden ${placement === "below-right" ? "right-0 top-0" : "left-6 bottom-[88px]"}`}>
       <a href={emailHref} target="_blank" rel="noopener" className={item} role="menuitem" onClick={onClose}><I.Mail width={20} height={20} /> Email</a>
       <a href={bookingHref} target="_blank" rel="noopener" className={item} role="menuitem" onClick={onClose}><I.Calendar width={20} height={20} /> Schedule a call</a>
       <button className={item} role="menuitem" onClick={() => { onClose(); onAiHelp(); }}><I.Sparkles width={20} height={20} /> AI help</button>
