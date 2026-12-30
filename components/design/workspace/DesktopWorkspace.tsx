@@ -1063,10 +1063,10 @@ export default function DesktopWorkspace({
             )}
           </div>
 
-          {/* Controls · 48 each · two rows 12 apart; one row on short windows that are ≥1280 wide */}
-          <div className="shrink-0 self-center flex flex-col items-center gap-3 [@media(max-height:859px)_and_(min-width:1280px)]:flex-row">
+          {/* Controls · 48 each · mode switcher above the edit controls, 12 apart (Figma 107:4044) */}
+          <div className="shrink-0 self-center flex flex-col items-center gap-3">
             {screen === "studio" && (
-            <div className="bg-white shadow-card flex gap-3 items-center h-12 px-[15px] rounded-lg [@media(max-height:859px)_and_(min-width:1280px)]:order-last">
+            <div className="bg-white shadow-card flex gap-3 items-center h-12 px-[15px] rounded-lg">
               <ModeBtn active={mode === "manual"} icon={<I.Pencil />} label="Manual" onClick={() => changeMode("manual")} />
               <ModeBtn active={mode === "auto"} icon={<I.Wand />} label="Auto" onClick={() => changeMode("auto")} />
               <ModeBtn active={mode === "ask"} icon={<I.Sparkles />} label="Ask Ai" onClick={() => changeMode("ask")} />
