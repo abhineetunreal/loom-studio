@@ -8,6 +8,7 @@ import { getCurrentTenant } from "@/lib/tenant";
 import { getTenantYarns, getTenantColorLookup } from "@/lib/design-data";
 import DesignViewer from "@/components/design/DesignViewer";
 import DesktopWorkspace from "@/components/design/workspace/DesktopWorkspace";
+import MobileWorkspace from "@/components/design/mobile/MobileWorkspace";
 import { getWooProductBySku } from "@/lib/woo-product";
 import ViewerSwitch from "@/components/design/ViewerSwitch";
 import type { ResolvedPreset } from "@/components/design/DesignViewer";
@@ -324,13 +325,36 @@ export default async function DesignPage({ params, searchParams }: Props) {
     </div>
   );
 
-  // Desktop visitors get the new tool; phones keep the classic viewer until
-  // the mobile rebuild lands. ?v=1 / ?v=2 force either.
+  // New canvas-first mobile tool (gated on ?v=3 while it's being verified).
+  const mobileTool = (
+    <MobileWorkspace
+      key={`${design.id}-${colorwayId ?? (presetRaw ? "preset" : "original")}-m`}
+      design={{ ...design, imageUrl, palette }}
+      yarns={yarns}
+      initialColorMap={resolvedPreset
+        ? { ...initialColorMap, ...resolvedPreset.colorMap }
+        : initialColorMap}
+      savedColorMap={savedColorMap}
+      savedOperations={savedOperations}
+      initialPreset={resolvedPreset ?? undefined}
+      isUserUpload={!!design.uploadedById}
+      tierInfo={tierInfo}
+      yarnLibraryName={tenant?.displayName ?? tenant?.name ?? ""}
+      initialLibrary={libraryParam}
+      brandLogoUrl={tenant?.logoUrl ?? undefined}
+      viewProductUrl={viewProductUrl}
+      customerName={(session?.user?.user_metadata?.full_name as string | undefined) ?? session?.user?.email ?? undefined}
+    />
+  );
+
+  // Desktop visitors get the new tool; phones keep the classic viewer until the
+  // mobile rebuild is verified. ?v=1 forces classic, ?v=2 the desktop tool,
+  // ?v=3 the new mobile tool (so it can be tested on any screen).
   return (
     <ViewerSwitch
-      forced={viewVersion === "1" || viewVersion === "2" ? viewVersion : undefined}
+      forced={viewVersion === "2" ? "2" : (viewVersion === "1" || viewVersion === "3") ? "1" : undefined}
       desktop={desktopTool}
-      mobile={classicViewer}
+      mobile={viewVersion === "3" ? mobileTool : classicViewer}
     />
   );
 }
