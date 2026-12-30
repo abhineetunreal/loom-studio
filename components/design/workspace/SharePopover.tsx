@@ -73,7 +73,7 @@ export default function SharePopover({
   };
 
   return (
-    <div ref={ref} className="absolute right-0 top-[52px] z-50 w-[300px] bg-white rounded-2xl shadow-card border border-cb-border-default p-4 flex flex-col gap-3">
+    <div ref={ref} className="absolute right-0 top-[52px] z-50 w-[300px] bg-cb-surface rounded-xl shadow-pop border border-cb-border-default p-3 flex flex-col gap-3">
       <div className="flex items-start justify-between">
         <p className="text-base font-semibold text-cb-primary">Share this colourway</p>
         <button onClick={onClose} aria-label="Close" className="text-cb-secondary hover:text-cb-primary">×</button>

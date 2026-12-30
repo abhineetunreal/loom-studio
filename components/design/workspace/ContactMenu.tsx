@@ -34,12 +34,12 @@ export function ContactMenu({ websiteUrl, subject, body, onAiHelp, onClose }: Pr
     : CONTACT_EMAIL_URL || (site ? `${site}/contact/` : "#");
   const bookingHref = CONTACT_BOOKING_URL || (site ? `${site}/contact/` : "#");
 
-  const item = "flex items-center gap-3 px-4 h-12 text-[15px] text-cb-primary hover:bg-cb-page w-full text-left";
+  const item = "flex items-center gap-3 px-3 h-12 rounded-lg text-[14px] leading-5 font-medium text-cb-primary hover:bg-cb-page w-full text-left";
   return (
-    <div ref={ref} role="menu" className="absolute left-6 bottom-[88px] z-20 w-[192px] bg-white rounded-xl shadow-2xl border border-cb-border-default py-1.5 overflow-hidden">
-      <a href={emailHref} target="_blank" rel="noopener" className={item} role="menuitem" onClick={onClose}><I.Mail width={18} height={18} /> Email</a>
-      <a href={bookingHref} target="_blank" rel="noopener" className={item} role="menuitem" onClick={onClose}><I.Calendar width={18} height={18} /> Schedule a call</a>
-      <button className={item} role="menuitem" onClick={() => { onClose(); onAiHelp(); }}><I.Sparkles width={18} height={18} /> AI help</button>
+    <div ref={ref} role="menu" className="absolute left-6 bottom-[88px] z-20 w-[200px] bg-white rounded-[14px] shadow-menu p-1.5 overflow-hidden">
+      <a href={emailHref} target="_blank" rel="noopener" className={item} role="menuitem" onClick={onClose}><I.Mail width={20} height={20} /> Email</a>
+      <a href={bookingHref} target="_blank" rel="noopener" className={item} role="menuitem" onClick={onClose}><I.Calendar width={20} height={20} /> Schedule a call</a>
+      <button className={item} role="menuitem" onClick={() => { onClose(); onAiHelp(); }}><I.Sparkles width={20} height={20} /> AI help</button>
     </div>
   );
 }

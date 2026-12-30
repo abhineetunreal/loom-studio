@@ -87,7 +87,7 @@ export default function SaveToBoard({
   const filtered = (boards ?? []).filter((b) => b.name.toLowerCase().includes(query.toLowerCase()));
 
   return (
-    <div ref={ref} className="absolute right-0 top-[52px] z-50 w-[300px] bg-white rounded-2xl shadow-card border border-cb-border-default p-4 flex flex-col gap-3">
+    <div ref={ref} className="absolute right-0 top-[52px] z-50 w-[336px] bg-cb-surface rounded-2xl shadow-pop border border-cb-border-default p-4 flex flex-col gap-3">
       {needsSignIn ? (
         <>
           <div className="flex items-start justify-between">
@@ -117,12 +117,12 @@ export default function SaveToBoard({
               const sel = selected === b.id;
               return (
                 <div key={b.id} onClick={() => setSelected(b.id)}
-                  className={`flex items-center gap-2.5 h-12 px-1.5 rounded-lg cursor-pointer ${sel ? "bg-cb-page" : "hover:bg-cb-page"}`}>
-                  <span className="size-10 rounded-md bg-cb-page border border-cb-border-default flex items-center justify-center text-cb-secondary text-xs shrink-0">
+                  className={`group flex items-center gap-2.5 h-14 px-1.5 rounded-[10px] cursor-pointer ${sel ? "bg-cb-page" : "hover:bg-cb-page"}`}>
+                  <span className="size-11 rounded-lg bg-cb-page border border-cb-border-default flex items-center justify-center text-cb-secondary text-xs shrink-0 overflow-hidden">
                     {b.isPrivate ? <I.Lock width={14} height={14} /> : <I.LayoutGrid width={14} height={14} />}
                   </span>
                   <span className="flex-1 min-w-0">
-                    <span className="block text-[13px] font-semibold text-cb-primary truncate">{b.name}</span>
+                    <span className="block text-[14px] leading-5 font-semibold text-cb-primary truncate">{b.name}</span>
                     <span className="block text-xs text-cb-secondary">{b._count?.colorways ?? 0} designs</span>
                   </span>
                   {sel && (
@@ -136,9 +136,9 @@ export default function SaveToBoard({
             })}
           </div>
           <div className="h-px bg-cb-border-default" />
-          <button onClick={() => setView("create")} className="flex items-center gap-2.5 h-12 px-0.5 rounded-lg hover:bg-cb-page text-left">
-            <span className="size-10 rounded-md bg-cb-page border border-cb-border-default flex items-center justify-center text-cb-primary"><I.Plus /></span>
-            <span className="text-[13px] font-semibold text-cb-primary">Create new board</span>
+          <button onClick={() => setView("create")} className="flex items-center gap-2.5 h-14 px-1.5 rounded-[10px] hover:bg-cb-page text-left">
+            <span className="size-11 rounded-lg bg-cb-page border border-cb-border-default flex items-center justify-center text-cb-primary"><I.Plus /></span>
+            <span className="text-[14px] leading-5 font-semibold text-cb-primary">Create new board</span>
           </button>
           <button onClick={() => save(null)} disabled={busy !== null} className="text-xs text-cb-secondary hover:text-cb-primary text-left">
             {busy === "none" ? "Saving…" : "Save without a board"}

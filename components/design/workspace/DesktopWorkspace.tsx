@@ -504,8 +504,10 @@ export default function DesktopWorkspace({
   const canRedo = state.future.length > 0 || redoFills.length > 0;
   const handleUndo = () => (fills.length ? undoLastFill() : dispatch({ type: "undo" }));
   const handleRedo = () => (redoFills.length ? redoLastFill() : dispatch({ type: "redo" }));
+  const [resetAsk, setResetAsk] = useState(false);
   const handleReset = () => {
     setViewport(null); setCropDraft(null); dispatch({ type: "reset" }); clearFills(); };
+  const resetIsNoop = state.past.length === 0 && fills.length === 0 && !viewport;
 
   // Keyboard: Ctrl/⌘+Z undo · Ctrl/⌘+Shift+Z or Ctrl+Y redo (not while typing).
   const keyHandlers = useRef({ undo: handleUndo, redo: handleRedo });
@@ -933,7 +935,7 @@ export default function DesktopWorkspace({
     selectedHex === hex && mode === "manual" && (
               <div className="shrink-0 flex flex-col gap-1.5">
                 <div className="flex items-center justify-between pl-3 pr-1">
-                  <p className="text-xs text-cb-secondary">Suggested Colours for <span className="text-cb-primary font-semibold">{rowName(selectedHex)}</span></p>
+                  <p className="text-xs text-cb-secondary">Suggested Colours for <span className="text-cb-primary font-semibold">{colorMap[selectedHex]?.name ?? rowName(selectedHex)}</span></p>
                   <button className="text-xs text-cb-secondary hover:text-cb-primary" onClick={() => { setSelectedHex(null); setHighlightHex(null); }}>Done</button>
                 </div>
                 {locked.has(selectedHex) && (
@@ -957,7 +959,7 @@ export default function DesktopWorkspace({
                 <button
                   onClick={() => setPaletteOpen(true)}
                   disabled={locked.has(selectedHex)}
-                  className="mt-1.5 w-full h-9 rounded-lg bg-[#dbcec5] text-[13px] font-semibold text-cb-primary flex items-center justify-center gap-2 hover:bg-[#d2c3b9] disabled:opacity-40"
+                  className={`mt-1.5 w-full h-9 rounded-lg text-[13px] font-semibold text-cb-primary flex items-center justify-center gap-2 disabled:opacity-40 ${paletteOpen ? "bg-cb-browse-open" : "bg-cb-browse hover:bg-cb-browse-open"}`}
                 >
                   <I.LayoutGrid /> Browse all colours
                 </button>
@@ -1048,13 +1050,15 @@ export default function DesktopWorkspace({
                   <I.Heart /> Save
                 </button>
               )}
-              <button
-                onClick={() => setCompareOpen(true)}
-                className="bg-cb-surface flex gap-2 h-10 items-center px-4 rounded-[20px] text-[13px] font-medium text-cb-primary hover:bg-cb-surface-muted"
-              >
-                <I.Columns />
-                Compare ({compareChosen.size})
-              </button>
+              <div className={`flex h-10 items-center rounded-[20px] text-[13px] ${compareChosen.size ? "bg-cb-action text-white font-semibold" : "bg-cb-surface text-cb-primary font-medium"}`}>
+                <button onClick={() => setCompareOpen(true)} className={`flex gap-2 h-full items-center pl-4 ${compareChosen.size ? "pr-2" : "pr-4 rounded-[20px] hover:bg-cb-surface-muted"}`}>
+                  <I.Columns />
+                  Compare ({compareChosen.size})
+                </button>
+                {compareChosen.size > 0 && (
+                  <button onClick={() => setCompareChosen(new Set())} aria-label="Clear compare" className="h-full pl-1 pr-3.5 text-white/80 hover:text-white"><span className="text-base leading-none">×</span></button>
+                )}
+              </div>
               {screen !== "studio" && saveOpen && (
                 <SaveToBoard
                   designName={design.name}
@@ -1127,9 +1131,12 @@ export default function DesktopWorkspace({
             {cropDraft && view === "top" && <CropOverlay rect={cropDraft} onChange={setCropDraft} />}
             <div
               className={`absolute [&>div:first-child]:absolute [&>div:first-child]:inset-0 ${panning ? "" : "transition-[left,top,width,height] duration-300 ease-out"}`}
-              style={viewport && view === "top"
-                ? { left: `${(-viewport.x / viewport.w) * 100}%`, top: `${(-viewport.y / viewport.h) * 100}%`, width: `${100 / viewport.w}%`, height: `${100 / viewport.h}%` }
-                : { inset: 0 }}
+              style={{
+                ...(viewport && view === "top"
+                  ? { left: `${(-viewport.x / viewport.w) * 100}%`, top: `${(-viewport.y / viewport.h) * 100}%`, width: `${100 / viewport.w}%`, height: `${100 / viewport.h}%` }
+                  : { inset: 0 }),
+                ...(panelTab === "regional" && view === "top" && fillYarn ? { "--brush-cursor": brushCursor(fillYarn.hex) } : {}),
+              } as React.CSSProperties}
               data-cursor={panelTab === "regional" && view === "top" ? "brush" : undefined}
             >
               <RecolorCanvas
@@ -1177,11 +1184,11 @@ export default function DesktopWorkspace({
               {/* Region tooltip (199:31572) */}
               {panelTab === "regional" && view === "top" && hoverRegion && (
                 <div
-                  className="absolute z-20 pointer-events-none bg-cb-action text-white rounded-lg px-3 py-2 shadow-card whitespace-nowrap"
+                  className="absolute z-20 pointer-events-none bg-cb-action text-white rounded-lg px-3 py-2 whitespace-nowrap"
                   style={{ left: hoverRegion.x + 18, top: hoverRegion.y + 18 }}
                 >
                   <p className="text-[13px] leading-[18px] font-semibold">{rowName(hoverRegion.hex)} area</p>
-                  <p className="text-xs leading-4 text-white/80">
+                  <p className="text-xs leading-4">
                     {locked.has(hoverRegion.hex) ? "Locked" : fillYarn ? `Click to fill with ${fillYarn.name}` : "Click to select, or pick a colour"}
                   </p>
                 </div>
@@ -1189,9 +1196,9 @@ export default function DesktopWorkspace({
             </div>
             {/* Fill toast (199:31589) */}
             {fillToast && (
-              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 bg-cb-action text-white rounded-lg h-11 pl-4 pr-3 flex items-center gap-3 shadow-card">
+              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 bg-cb-action text-white rounded-xl h-12 pl-4 pr-3 flex items-center gap-3 shadow-pop">
                 <span className="text-[13px] font-medium">{fillToast}</span>
-                <button onClick={() => { undoLastFill(); setFillToast(null); }} className="text-[13px] font-semibold text-[#e8c9a8] hover:underline">Undo</button>
+                <button onClick={() => { undoLastFill(); setFillToast(null); }} className="text-[13px] font-semibold text-cb-undo hover:underline">Undo</button>
               </div>
             )}
           </div>
@@ -1199,27 +1206,39 @@ export default function DesktopWorkspace({
           {/* Controls · 48 each · mode switcher above the edit controls, 12 apart (Figma 107:4044) */}
           <div className="shrink-0 self-center flex flex-col items-center gap-3">
             {screen === "studio" && (
-            <div className="bg-white shadow-card flex gap-3 items-center h-12 px-[15px] rounded-lg">
+            <div className="bg-white shadow-bar flex gap-3 items-center h-[54px] px-[15px] rounded-lg">
               <ModeBtn active={mode === "manual"} icon={<I.Pencil />} label="Manual" onClick={() => changeMode("manual")} />
               <ModeBtn active={mode === "auto"} icon={<I.Wand />} label="Auto" onClick={() => changeMode("auto")} />
               <ModeBtn active={mode === "ask"} icon={<I.Sparkles />} label="Ask Ai" onClick={() => changeMode("ask")} />
             </div>
             )}
-            <div className="bg-white shadow-card flex gap-0.5 h-12 items-center px-1.5 rounded-lg">
+            <div className="bg-white shadow-bar flex gap-0.5 h-11 items-center px-1.5 rounded-lg">
               <IconBtn disabled={!canUndo} onClick={handleUndo} title="Undo (Ctrl+Z)"><I.Undo /></IconBtn>
               <IconBtn disabled={!canRedo} onClick={handleRedo} title="Redo (Ctrl+Shift+Z)"><I.Redo /></IconBtn>
               <span className="w-px h-5 bg-cb-border-default mx-0.5" />
-              <TextBtn onClick={handleReset}><I.RotateCcw /> Reset</TextBtn>
+              <TextBtn onClick={() => (resetIsNoop ? handleReset() : setResetAsk(true))}><I.RotateCcw /> Reset</TextBtn>
               <TextBtn onClick={toggleCrop} disabled={view !== "top"} active={!!cropDraft}><I.Crop /> Crop</TextBtn>
               <span className="w-px h-5 bg-cb-border-default mx-0.5" />
-              <div className="flex gap-0.5 h-12 items-center">
+              <div className="flex gap-0.5 h-11 items-center">
                 <IconBtn disabled={zoomPct <= 100 || view !== "top"} onClick={() => setZoom(zoomPct - 25)}><I.Minus /></IconBtn>
-                <span className="text-[13px] font-medium w-11 text-center">{zoomPct}%</span>
+                <span className="text-[16px] leading-[18px] font-medium w-14 text-center">{zoomPct}%</span>
                 <IconBtn disabled={zoomPct >= 400 || view !== "top"} onClick={() => setZoom(zoomPct + 25)}><I.Plus /></IconBtn>
               </div>
             </div>
           </div>
 
+          {resetAsk && (
+            <div className="absolute inset-0 z-40 flex items-center justify-center bg-cb-action/50" onClick={() => setResetAsk(false)}>
+              <div role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()} className="w-[300px] bg-cb-surface border border-cb-border-default rounded-2xl shadow-pop p-4 flex flex-col gap-3">
+                <p className="text-[16px] font-semibold text-cb-primary">Start over?</p>
+                <p className="text-[13px] leading-[18px] text-cb-secondary">This puts every colour back to the original {design.name}. Your saved designs stay on their boards.</p>
+                <div className="flex gap-2 justify-end pt-1">
+                  <button onClick={() => setResetAsk(false)} className="h-9 px-3.5 rounded-lg bg-white border border-cb-primary text-[13px] font-semibold text-cb-primary hover:bg-cb-page">Keep editing</button>
+                  <button onClick={() => { setResetAsk(false); handleReset(); }} className="h-9 px-3.5 rounded-lg bg-cb-action text-white text-[13px] font-semibold hover:bg-cb-action-hover">Reset</button>
+                </div>
+              </div>
+            </div>
+          )}
           {cartToast && cart && <CartToast line={cartToast} onView={() => goTop(cart.cart_url)} onClose={() => setCartToast(null)} />}
 
           {/* Help buttons · 44px, 16 from the left and bottom of the canvas, 8 apart (screensize guide) */}
@@ -1265,12 +1284,12 @@ export default function DesktopWorkspace({
               />
             )}
             {savedToast && (
-              <div className="absolute right-6 top-[52px] z-40 bg-cb-action text-white text-[13px] font-semibold px-3.5 py-2 rounded-lg shadow-card flex items-center gap-2">
+              <div className="absolute right-6 top-[52px] z-40 bg-cb-action text-white text-[13px] font-medium h-12 px-4 rounded-xl shadow-pop flex items-center gap-2 min-w-[280px]">
                 <I.Check /> {savedToast}
               </div>
             )}
             {resumeBar && (
-              <div className="absolute right-6 top-[52px] z-40 bg-cb-action text-white text-[13px] px-3.5 py-2 rounded-lg shadow-card flex items-center gap-3">
+              <div className="absolute right-6 top-[52px] z-40 bg-cb-action text-white text-[13px] font-medium h-12 px-4 rounded-xl shadow-pop flex items-center gap-3">
                 <span><I.Check /></span>
                 <span className="font-semibold">Picked up where you left off</span>
                 <button onClick={startFresh} className="underline hover:no-underline">Start fresh</button>
@@ -1370,7 +1389,7 @@ export default function DesktopWorkspace({
                   onClick={() => switchTab(t)}
                   className={`flex-1 h-full flex items-center justify-center rounded-[7px] text-[13px] transition-colors ${
                     panelTab === t
-                      ? "bg-white shadow-card font-semibold text-cb-primary"
+                      ? "bg-white shadow-bar font-semibold text-cb-primary"
                       : "font-medium text-cb-secondary hover:text-cb-primary"
                   }`}
                 >
@@ -1451,11 +1470,11 @@ export default function DesktopWorkspace({
                 return (
                   <div
                     key={entry.hex}
-                    className={expanded ? "rounded-[10px] bg-cb-page border-[1.5px] border-[#e6e1d8] pl-[10px] pr-2 pt-[10px] pb-2.5 flex flex-col gap-3 shrink-0" : "contents"}
+                    className={expanded ? "rounded-[10px] bg-cb-page border-[1.5px] border-cb-row-border pl-3 pr-2 py-2.5 flex flex-col gap-3 shrink-0" : "contents"}
                   >
                   <div
                     className={`group flex gap-3 items-center cursor-pointer ${
-                      expanded ? "h-9 px-0" : `h-12 pl-2.5 pr-2 rounded-[10px] ${sel ? "bg-cb-surface-selected" : "hover:bg-cb-page"}`
+                      expanded ? "h-9 px-0" : `h-12 pl-2.5 pr-2 rounded-[10px] ${sel ? "bg-cb-surface-selected" : "hover:bg-cb-surface-muted"}`
                     }`}
                     onClick={() => selectRow(entry.hex)}
                   >
@@ -1672,20 +1691,26 @@ export default function DesktopWorkspace({
   );
 }
 
+/** Brush cursor with the bristles in the picked yarn colour (Figma 199:31118). Hotspot at the tip. */
+function brushCursor(hex: string) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 44 44"><path d="M32.5 4.4a3.5 3.5 0 0 1 5 5l-6.7 6.7a1 1 0 0 0 0 1.2l1.6 1.6a4 4 0 0 1 0 5.7l-1.6 1.6a1 1 0 0 1-1.2 0L15.8 12.2a1 1 0 0 1 0-1.2l1.6-1.6a4 4 0 0 1 5.7 0l1.6 1.6a1 1 0 0 0 1.2 0z" fill="#fff" stroke="#301B1F" stroke-width="2.3" stroke-linejoin="round"/><path d="M16.8 13.3c-3 4.5-6.6 5.8-11.5 7.3-1.2.4-1.6 1.8-.8 2.7l10.6 10.6c.9.9 2.4.5 2.8-.7 1.5-4.9 2.8-8.5 7.3-11.5z" fill="${hex}" stroke="#301B1F" stroke-width="2.3" stroke-linejoin="round"/></svg>`;
+  return `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}") 3 29, crosshair`;
+}
+
 /* ── small presentational pieces ─────────────────────────────────────────── */
 
 function Step({ n, label, state }: { n: number; label: string; state: "done" | "current" | "upcoming" }) {
   return (
     <div className="flex items-center gap-2.5 shrink-0">
       <div
-        className={`size-7 rounded-full flex items-center justify-center text-[13px] font-semibold ${
+        className={`size-7 rounded-full flex items-center justify-center text-[13px] leading-[18px] font-semibold ${
           state === "upcoming" ? "border border-cb-border-default text-cb-secondary" : "bg-cb-action text-white"
         }`}
       >
         {state === "done" ? <I.Check /> : n}
       </div>
       <span
-        className={`text-sm ${
+        className={`text-sm leading-5 ${
           state === "current" ? "font-semibold text-cb-primary" : state === "done" ? "font-medium text-cb-primary" : "text-cb-secondary"
         }`}
       >
@@ -1720,8 +1745,8 @@ function ModeBtn({ active, icon, label, onClick }: { active?: boolean; icon: Rea
   return (
     <button
       onClick={onClick}
-      className={`flex gap-1 items-center px-3 py-1.5 rounded text-[14px] font-medium ${
-        active ? "bg-cb-page text-cb-primary" : "text-cb-primary hover:bg-cb-page"
+      className={`flex gap-2 items-center h-[30px] px-3 rounded text-[16px] leading-[18px] font-medium ${
+        active ? "bg-cb-page text-cb-primary" : "text-cb-primary hover:bg-cb-surface-muted"
       }`}
     >
       {icon}
@@ -1738,7 +1763,7 @@ function IconBtn({ children, onClick, disabled, title }: { children: React.React
       onClick={onClick}
       disabled={disabled}
       title={title}
-      className={`size-8 rounded-lg flex items-center justify-center text-cb-primary hover:bg-cb-surface-muted ${
+      className={`size-8 rounded-lg flex items-center justify-center text-cb-primary hover:bg-cb-page ${
         disabled ? "opacity-35 cursor-not-allowed hover:bg-transparent" : ""
       }`}
     >
@@ -1752,7 +1777,7 @@ function TextBtn({ children, onClick, disabled, active }: { children: React.Reac
     <button
       onClick={onClick}
       disabled={disabled}
-      className={`h-9 px-3.5 rounded-lg flex items-center gap-2 text-[14px] font-semibold text-cb-primary hover:bg-cb-surface-muted ${active ? "bg-cb-surface-selected" : ""} ${
+      className={`h-9 px-3.5 rounded-lg flex items-center gap-2 text-[16px] leading-[18px] font-semibold text-cb-primary hover:bg-cb-page ${active ? "bg-cb-surface-selected" : ""} ${
         disabled ? "opacity-35 cursor-not-allowed hover:bg-transparent" : ""
       }`}
     >
@@ -1806,9 +1831,9 @@ function Switch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
       onClick={onToggle}
       role="switch"
       aria-checked={on}
-      className={`w-10 h-6 rounded-full p-0.5 transition-colors ${on ? "bg-cb-action" : "bg-cb-border-default"}`}
+      className={`w-10 h-6 rounded-full p-[3px] transition-colors ${on ? "bg-cb-action" : "bg-cb-toggle-off"}`}
     >
-      <span className={`block size-5 rounded-full bg-white transition-transform ${on ? "translate-x-4" : ""}`} />
+      <span className={`block size-[18px] rounded-full bg-white transition-transform ${on ? "translate-x-4" : ""}`} />
     </button>
   );
 }

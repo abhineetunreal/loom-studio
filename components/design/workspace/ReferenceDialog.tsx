@@ -72,7 +72,7 @@ export default function ReferenceDialog({
         role="dialog"
         aria-modal="true"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[520px] bg-cb-surface rounded-2xl shadow-card p-6 flex flex-col gap-4"
+        className="w-full max-w-[360px] bg-cb-surface border border-cb-border-default rounded-2xl shadow-pop p-4 flex flex-col gap-4"
       >
         <div className="flex items-start justify-between gap-4">
           <div>
