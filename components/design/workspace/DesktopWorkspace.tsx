@@ -439,6 +439,7 @@ export default function DesktopWorkspace({
   };
 
   const onRugClickCapture = (e: React.MouseEvent) => {
+    if (pan.current?.moved) { e.stopPropagation(); e.preventDefault(); pan.current = null; return; }
     if (panelTab !== "regional" || view !== "top" || fillYarn) return;
     const p = rugPoint(e);
     if (!p) return;
@@ -748,14 +749,47 @@ export default function DesktopWorkspace({
 
   // Crop / zoom helpers
   const zoomPct = viewport ? Math.round(100 / Math.max(viewport.w, viewport.h)) : 100;
-  const setZoom = (pct: number) => {
+  /** Zoom to pct, keeping the rug point `anchor` (0–1 fractions) under the same screen spot; defaults to the centre. */
+  const setZoom = (pct: number, anchor?: { fx: number; fy: number }) => {
     const z = Math.min(400, Math.max(100, pct));
     if (z === 100) { setViewport(null); return; }
     const w = 1 / (z / 100);
-    const c = viewport ? { x: viewport.x + viewport.w / 2, y: viewport.y + viewport.h / 2 } : { x: 0.5, y: 0.5 };
-    const x = Math.min(Math.max(0, c.x - w / 2), 1 - w), y = Math.min(Math.max(0, c.y - w / 2), 1 - w);
+    const cur = viewport ?? { x: 0, y: 0, w: 1, h: 1 };
+    // anchor: fraction of the visible box (fx, fy) → fraction of the rug (rx, ry); keep it fixed on screen.
+    const fx = anchor?.fx ?? 0.5, fy = anchor?.fy ?? 0.5;
+    const rx = cur.x + fx * cur.w, ry = cur.y + fy * cur.h;
+    const x = Math.min(Math.max(0, rx - fx * w), 1 - w), y = Math.min(Math.max(0, ry - fy * w), 1 - w);
     setViewport({ x, y, w, h: w });
   };
+  /** Move the zoomed window by a screen delta (px) on the rug box. */
+  const panBy = (dx: number, dy: number, box: DOMRect) => {
+    setViewport((v) => {
+      if (!v) return v;
+      const x = Math.min(Math.max(0, v.x - (dx / box.width) * v.w), 1 - v.w);
+      const y = Math.min(Math.max(0, v.y - (dy / box.height) * v.h), 1 - v.h);
+      return { ...v, x, y };
+    });
+  };
+  // Drag-to-pan while zoomed; a drag longer than 4px swallows the click so regions aren't picked by accident.
+  const pan = useRef<{ x: number; y: number; moved: boolean; box: DOMRect } | null>(null);
+  const [panning, setPanning] = useState(false);
+  // Ctrl/⌘ + wheel (and trackpad pinch) zooms at the pointer. Native listener: React's onWheel is passive, so it can't stop the page scrolling.
+  const rugBoxRef = useRef<HTMLDivElement>(null);
+  const wheelState = useRef({ view, zoomPct, setZoom });
+  useEffect(() => { wheelState.current = { view, zoomPct, setZoom }; });
+  useEffect(() => {
+    const el = rugBoxRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      const { view, zoomPct, setZoom } = wheelState.current;
+      if (view !== "top" || !(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      setZoom(zoomPct + (e.deltaY < 0 ? 25 : -25), { fx: (e.clientX - r.left) / r.width, fy: (e.clientY - r.top) / r.height });
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [screen, view]);
   const toggleCrop = () => {
     if (cropDraft) {
       // Apply: compose the draft with whatever is already shown.
@@ -957,6 +991,8 @@ export default function DesktopWorkspace({
               ? "Pick a size — the price updates as you go"
               : screen === "mood" && view === "top"
               ? "Click on a colourway to preview it on the rug"
+              : view === "top" && viewport && screen === "studio"
+              ? "Drag to move around the rug · Ctrl + scroll to zoom where the pointer is"
               : view === "3d"
               ? "A perspective view of your rug as it is right now — drag to turn it"
               : view === "room"
@@ -986,14 +1022,28 @@ export default function DesktopWorkspace({
           <div ref={stageRef} className="flex-1 min-h-0 relative flex items-center justify-center">
             <div
               className="relative overflow-hidden"
-              style={view === "room" ? { width: "100%", height: "100%" } : rugBox ? { width: rugBox.w, height: rugBox.h } : { height: "100%", aspectRatio: `${design.width} / ${design.height}`, maxWidth: "100%" }}
+              ref={rugBoxRef}
               onClickCapture={onRugClickCapture}
-              onPointerMove={(e) => { if (panelTab === "regional" && view === "top") { const p = rugPoint(e); setHoverRegion(p ? { hex: p.hex, x: p.cx, y: p.cy } : null); } }}
+              onPointerDown={(e) => {
+                if (!viewport || view !== "top" || cropDraft || e.button !== 0) return;
+                pan.current = { x: e.clientX, y: e.clientY, moved: false, box: e.currentTarget.getBoundingClientRect() };
+              }}
+              onPointerMove={(e) => {
+                const d = pan.current;
+                if (d && e.buttons === 1) {
+                  const dx = e.clientX - d.x, dy = e.clientY - d.y;
+                  if (!d.moved && Math.hypot(dx, dy) > 4) { d.moved = true; setPanning(true); e.currentTarget.setPointerCapture(e.pointerId); }
+                  if (d.moved) { panBy(dx, dy, d.box); d.x = e.clientX; d.y = e.clientY; return; }
+                }
+                if (panelTab === "regional" && view === "top") { const p = rugPoint(e); setHoverRegion(p ? { hex: p.hex, x: p.cx, y: p.cy } : null); }
+              }}
+              onPointerUp={(e) => { if (pan.current?.moved) { setPanning(false); try { e.currentTarget.releasePointerCapture(e.pointerId); } catch {} } else pan.current = null; }}
               onPointerLeave={() => setHoverRegion(null)}
+              style={{ ...(view === "room" ? { width: "100%", height: "100%" } : rugBox ? { width: rugBox.w, height: rugBox.h } : { height: "100%", aspectRatio: `${design.width} / ${design.height}`, maxWidth: "100%" }), cursor: viewport && view === "top" && !cropDraft ? (panning ? "grabbing" : "grab") : undefined }}
             >
             {cropDraft && view === "top" && <CropOverlay rect={cropDraft} onChange={setCropDraft} />}
             <div
-              className="absolute [&>div:first-child]:absolute [&>div:first-child]:inset-0 transition-[left,top,width,height] duration-300 ease-out"
+              className={`absolute [&>div:first-child]:absolute [&>div:first-child]:inset-0 ${panning ? "" : "transition-[left,top,width,height] duration-300 ease-out"}`}
               style={viewport && view === "top"
                 ? { left: `${(-viewport.x / viewport.w) * 100}%`, top: `${(-viewport.y / viewport.h) * 100}%`, width: `${100 / viewport.w}%`, height: `${100 / viewport.h}%` }
                 : { inset: 0 }}
