@@ -1227,6 +1227,14 @@ export default function DesktopWorkspace({
             </div>
           </div>
 
+          {resumeBar && (
+            <div className="absolute top-[72px] left-1/2 -translate-x-1/2 z-30 bg-cb-action text-white text-[13px] font-medium h-12 px-4 rounded-xl shadow-pop flex items-center gap-3 whitespace-nowrap">
+              <I.Check />
+              <span className="font-semibold">Picked up where you left off</span>
+              <button onClick={startFresh} className="underline hover:no-underline">Start fresh</button>
+              <button onClick={() => setResumeBar(false)} aria-label="Dismiss" className="text-white/70 hover:text-white text-base leading-none">×</button>
+            </div>
+          )}
           {resetAsk && (
             <div className="absolute inset-0 z-40 flex items-center justify-center bg-cb-action/50" onClick={() => setResetAsk(false)}>
               <div role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()} className="w-[300px] bg-cb-surface border border-cb-border-default rounded-2xl shadow-pop p-4 flex flex-col gap-3">
@@ -1288,14 +1296,7 @@ export default function DesktopWorkspace({
                 <I.Check /> {savedToast}
               </div>
             )}
-            {resumeBar && (
-              <div className="absolute right-6 top-[52px] z-40 bg-cb-action text-white text-[13px] font-medium h-12 px-4 rounded-xl shadow-pop flex items-center gap-3">
-                <span><I.Check /></span>
-                <span className="font-semibold">Picked up where you left off</span>
-                <button onClick={startFresh} className="underline hover:no-underline">Start fresh</button>
-                <button onClick={() => setResumeBar(false)} aria-label="Dismiss" className="text-white/70 hover:text-white">×</button>
-              </div>
-            )}
+
             <button
               onClick={() => { setShareOpen((v) => !v); setSaveOpen(false); }}
               aria-expanded={shareOpen}
