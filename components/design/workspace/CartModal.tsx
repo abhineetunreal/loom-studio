@@ -48,7 +48,7 @@ export function CartModal({ cart, busy, error, previews, onQty, onRemove, onEdit
         aria-modal="true"
         aria-label="Added to your cart"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[960px] max-h-[calc(100vh-48px)] bg-white rounded-xl shadow-2xl overflow-hidden flex flex-col font-sans text-cb-primary"
+        className="w-full max-w-[960px] max-h-[calc(100vh-48px)] bg-white rounded-xl shadow-pop overflow-hidden flex flex-col font-sans text-cb-primary"
       >
         {/* Header */}
         <div className="h-16 shrink-0 px-7 flex items-center gap-3 border-b border-cb-border-default">
@@ -158,15 +158,15 @@ export function CartModal({ cart, busy, error, previews, onQty, onRemove, onEdit
 /** "Added to your cart · View cart" toast (frame 25b), shown after leaving the pop-up. */
 export function CartToast({ line, onView, onClose }: { line: string; onView: () => void; onClose: () => void }) {
   useEffect(() => {
-    const t = setTimeout(onClose, 8000);
+    const t = setTimeout(onClose, 4000);
     return () => clearTimeout(t);
   }, [onClose]);
   return (
-    <div className="absolute top-[72px] left-1/2 -translate-x-1/2 z-30 bg-white rounded-xl shadow-2xl px-4 py-3 flex items-center gap-4 min-w-[360px]">
-      <span className="size-10 rounded-full bg-[#e6f1ea] text-[#2f7a4e] flex items-center justify-center border border-[#b9dcc6]"><I.Check width={18} height={18} /></span>
+    <div className="absolute top-[72px] left-1/2 -translate-x-1/2 z-30 bg-white rounded-xl shadow-pop px-4 py-3 flex items-center gap-4 min-w-[360px]">
+      <span className="size-11 rounded-full bg-cb-success-bg text-cb-success flex items-center justify-center"><I.Check width={20} height={20} /></span>
       <div className="min-w-0">
-        <p className="text-[15px] font-semibold text-cb-primary">Added to your cart</p>
-        <p className="text-[13px] text-cb-secondary truncate">{line}</p>
+        <p className="text-[16px] leading-[22px] font-semibold text-cb-primary">Added to your cart</p>
+        <p className="text-[13px] leading-[18px] text-cb-secondary truncate">{line}</p>
       </div>
       <button onClick={onView} className="ml-auto text-sm font-semibold text-cb-primary hover:underline whitespace-nowrap">View cart</button>
       <button onClick={onClose} aria-label="Dismiss" className="text-cb-secondary hover:text-cb-primary text-lg leading-none">×</button>

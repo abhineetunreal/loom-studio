@@ -60,7 +60,7 @@ export default function PaletteModal({
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        className="absolute right-[456px] top-[230px] w-[340px] max-h-[calc(100vh-260px)] bg-white rounded-2xl shadow-card border border-cb-border-default p-4 flex flex-col gap-3 overflow-hidden"
+        className="absolute right-[456px] top-[230px] w-[408px] max-h-[calc(100vh-260px)] bg-cb-surface rounded-2xl shadow-pop border border-cb-border-default p-4 flex flex-col gap-3 overflow-hidden"
       >
         <div className="flex items-center justify-between">
           <p className="text-base font-semibold text-cb-primary">All colours</p>

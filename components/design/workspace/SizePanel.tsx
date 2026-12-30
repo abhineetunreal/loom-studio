@@ -92,7 +92,7 @@ export function SizePanel({ designName, moodName, product, choice, onChoice, fin
         <button onClick={onBack} className="self-start flex items-center gap-1 text-[13px] text-cb-secondary hover:text-cb-primary -ml-1">
           <I.ChevronLeft width={14} height={14} /> Back to colourways
         </button>
-        <p className="text-xs font-semibold tracking-[0.16em] text-[#828282]">STEP 3 OF 4</p>
+        <p className="text-xs font-semibold tracking-[0.16em] text-cb-secondary">STEP 3 OF 4</p>
         <h2 className="text-[26px] leading-8 font-semibold text-cb-primary tracking-[-0.01em]">Size &amp; finish</h2>
 
         {/* Standard sizes */}
@@ -103,10 +103,10 @@ export function SizePanel({ designName, moodName, product, choice, onChoice, fin
               <button
                 key={s.variationId}
                 onClick={() => onChoice({ kind: "standard", index })}
-                className={`text-left rounded-lg border px-3.5 py-2.5 ${on ? "border-[1.5px] border-cb-primary bg-cb-surface-selected" : "border-cb-border-default bg-white hover:bg-cb-page"}`}
+                className={`text-left rounded-[9px] border h-16 px-3.5 flex flex-col justify-center ${on ? "border-[1.5px] border-cb-primary bg-cb-surface-selected" : "border-cb-border-default hover:bg-cb-surface-muted"}`}
               >
-                <span className="block text-[15px] font-semibold text-cb-primary">{s.label.replace(/[′']/g, "").replace(/x/i, "×")} ft</span>
-                <span className="block text-[13px] text-cb-secondary">{formatMoney(s.price, sym)}</span>
+                <span className="block text-[18px] leading-6 font-semibold text-cb-primary">{s.label.replace(/[′']/g, "").replace(/x/i, "×")} ft</span>
+                <span className="block text-[16px] leading-5 text-cb-secondary">{formatMoney(s.price, sym)}</span>
               </button>
             );
           })}

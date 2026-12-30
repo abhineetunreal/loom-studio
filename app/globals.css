@@ -24,9 +24,9 @@
 
   /* ── Text ── */
   --cb-primary: #301b1f;
-  --cb-primary-alt: #2b2421;
+  --cb-primary-alt: #301b1f; /* spec: #2B2421 was a leftover */
   --cb-secondary: #6b615d;
-  --cb-secondary-alt: #7a706c;
+  --cb-secondary-alt: #6b615d; /* spec: #7A706C was a leftover */
   --cb-tertiary: #655650;
   --cb-text-card: #302421;
 
@@ -39,6 +39,15 @@
   --cb-accent-dot: #8fa5b8;
   --cb-clay: #9a5b43;
   --cb-surface-selected: #e8e1de;
+  /* Developer guide (Tool · Components, 30 Dec 2026) — colours without a Figma variable yet */
+  --cb-row-border: #e6e1d8;   /* open colour row border, 1.5px */
+  --cb-browse: #dbcec5;       /* "Browse all colours" */
+  --cb-browse-open: #dbd4d0;  /* …while the browser is open */
+  --cb-toggle-off: #a79b96;
+  --cb-success: #3e7a42;
+  --cb-success-bg: #e6f0e2;
+  --cb-undo: #e9c9b6;
+  --cb-help: #856a55;
 
   /* ── Nav ── */
   --cb-nav-bg: #301b1f;
@@ -77,6 +86,14 @@
   --color-cb-accent-dot: var(--cb-accent-dot);
   --color-cb-clay: var(--cb-clay);
   --color-cb-surface-selected: var(--cb-surface-selected);
+  --color-cb-row-border: var(--cb-row-border);
+  --color-cb-browse: var(--cb-browse);
+  --color-cb-browse-open: var(--cb-browse-open);
+  --color-cb-toggle-off: var(--cb-toggle-off);
+  --color-cb-success: var(--cb-success);
+  --color-cb-success-bg: var(--cb-success-bg);
+  --color-cb-undo: var(--cb-undo);
+  --color-cb-help: var(--cb-help);
 
   --color-cb-nav-bg: var(--cb-nav-bg);
   --color-cb-nav-bar: var(--cb-nav-bar);
@@ -96,7 +113,12 @@
   /* ── Shadows ── */
   --shadow-card: 0px 4px 6px -1px rgba(0, 0, 0, 0.1), 0px 2px 4px -2px rgba(0, 0, 0, 0.1);
   --shadow-tile: 0px 3px 9px rgba(48, 27, 31, 0.1);
-  --shadow-rug: 0px 12px 24px rgba(48, 27, 31, 0.25);
+  --shadow-rug: 0px 18px 36px rgba(48, 26, 31, 0.2), 0px 3px 8px rgba(48, 26, 31, 0.12);
+  /* Developer guide shadows: colour #301A1F */
+  --shadow-bar: 0px 1px 2px rgba(48, 26, 31, 0.08);
+  --shadow-pop: 0px 12px 32px rgba(48, 26, 31, 0.14), 0px 2px 6px rgba(48, 26, 31, 0.07);
+  --shadow-menu: 0px 8px 24px rgba(48, 26, 31, 0.16);
+  --shadow-brush: 0px 2px 4px rgba(48, 26, 31, 0.35);
   --shadow-rug-ring: 0px 0px 0px 1px rgba(48, 27, 31, 0.3), 0px 12px 24px rgba(48, 27, 31, 0.25);
   --shadow-design-card: 2px 5px 12px rgba(48, 36, 33, 0.15);
 }
@@ -134,4 +156,4 @@ body {
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
 /* Regional Select: paint-brush cursor over the rug (Figma 199:31118). Hotspot = brush tip. */
-[data-cursor="brush"] canvas { cursor: url("/cursors/brush.svg") 3 29, crosshair; }
+[data-cursor="brush"] canvas { cursor: var(--brush-cursor, url("/cursors/brush.svg") 3 29, crosshair); }

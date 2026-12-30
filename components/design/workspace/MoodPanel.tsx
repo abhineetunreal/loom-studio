@@ -36,17 +36,17 @@ export function MoodPanel({ designName, moods, selectedId, onSelect, product, pr
   return (
     <div className="flex-1 min-h-0 flex flex-col">
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain cb-scroll px-8 pt-7 flex flex-col gap-5">
-        <p className="text-xs font-semibold tracking-[0.16em] text-[#828282]">STEP 2 OF 4</p>
+        <p className="text-xs font-semibold tracking-[0.16em] text-cb-secondary">STEP 2 OF 4</p>
         <h2 className="text-[26px] leading-8 font-semibold text-cb-primary tracking-[-0.01em]">Pick a mood</h2>
         <p className="text-sm leading-5 text-cb-secondary">Start from a curated colourway. You can change single colours in the Colour Studio.</p>
 
         {/* Tabs (16:2725) */}
-        <div className="bg-cb-page rounded-lg p-1 flex gap-1 shrink-0">
+        <div className="bg-cb-page rounded-[10px] p-1 h-11 flex gap-1 shrink-0">
           {(["curated", "describe"] as const).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
-              className={`flex-1 py-[9px] px-2 rounded-md text-[13px] ${tab === t ? "bg-white font-semibold text-cb-primary shadow-sm" : "font-medium text-cb-secondary hover:text-cb-primary"}`}
+              className={`flex-1 h-full px-2 rounded-[7px] text-[13px] leading-[18px] ${tab === t ? "bg-white font-semibold text-cb-primary shadow-bar" : "font-medium text-cb-secondary hover:text-cb-primary"}`}
             >
               {t === "curated" ? "Curated colourways" : "Describe a mood"}
             </button>
