@@ -533,6 +533,89 @@ export default function DesktopWorkspace({
 
   const yarnById = useMemo(() => new Map(yarns.map((y) => [y.id, y])), [yarns]);
 
+  // ── Draft autosave: everything in progress is kept per design in this browser and
+  // restored after a refresh or an iframe reload. Explicit Save (boards) is separate.
+  type Draft = {
+    v: 1; at: number; moodId: string; mode: typeof mode; panelTab: typeof panelTab; screen: typeof screen;
+    yarnIds: Record<string, string | null>;
+    fills: { seedX: number; seedY: number; yarnId: string; code: string; library?: string }[];
+    locked: string[]; knotSize: number; textureOn: boolean; sizeChoice: SizeChoice; finish: Finish;
+  };
+  const draftKey = `cb:draft:${designId}`;
+  const DRAFT_TTL = 30 * 24 * 3600 * 1000;
+  const draftRestored = useRef(false);
+  const [resumeBar, setResumeBar] = useState(false);
+  const readDraft = (): Draft | null => {
+    try {
+      const raw = localStorage.getItem(draftKey);
+      if (!raw) return null;
+      const d = JSON.parse(raw) as Draft;
+      if (d.v !== 1 || Date.now() - d.at > DRAFT_TTL) { localStorage.removeItem(draftKey); return null; }
+      return d;
+    } catch { return null; }
+  };
+  // Restore once the canvas is ready (region fills need it). A saved-colourway link wins over a draft.
+  useEffect(() => {
+    if (!ready || draftRestored.current) return;
+    draftRestored.current = true;
+    if (savedRegionFills.length > 0 || Object.keys(initialColorMap).length > 0) return;
+    const d = readDraft();
+    if (!d) return;
+    // Applied on the next tick so the restore doesn't cascade inside the ready effect.
+    const t0 = setTimeout(() => {
+    const entries: Record<string, YarnOption | null> = {};
+    for (const [hex, id] of Object.entries(d.yarnIds)) entries[hex] = id ? (yarnById.get(id) ?? null) : null;
+    if (Object.keys(entries).length) dispatch({ type: "setMany", entries });
+    setMoodId(d.moodId);
+    setLocked(new Set(d.locked));
+    setKnotSize(d.knotSize);
+    setTextureOn(d.textureOn);
+    setSizeChoice(d.sizeChoice);
+    setFinish(d.finish);
+    setMode(d.mode);
+    setPanelTab(d.panelTab);
+    setScreen(d.screen);
+    for (const f of d.fills) {
+      const y = yarnById.get(f.yarnId) ?? yarns.find((x) => x.code === f.code && (!f.library || x.library === f.library));
+      if (y) canvasRef.current?.replayRegionFill(f.seedX, f.seedY, y);
+    }
+    setResumeBar(true);
+    setTimeout(() => setResumeBar(false), 10000);
+    }, 0);
+    return () => clearTimeout(t0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
+  // Save (debounced) whenever the work changes; a pristine state clears the draft.
+  useEffect(() => {
+    if (!ready || !draftRestored.current) return;
+    const t = setTimeout(() => {
+      const yarnIds: Record<string, string | null> = {};
+      let changed = false;
+      for (const [hex, y] of Object.entries(colorMap)) { yarnIds[hex] = y?.id ?? null; if (y) changed = true; }
+      const pristine = !changed && fills.length === 0 && locked.size === 0 && moodId === "original" && knotSize === 0.65 && textureOn
+        && sizeChoice.kind === "standard" && sizeChoice.index === defaultSizeIndex && finish.edge === "with fringe" && !finish.edgeNote && !finish.antiSkid;
+      try {
+        if (pristine) { localStorage.removeItem(draftKey); return; }
+        const d: Draft = {
+          v: 1, at: Date.now(), moodId, mode, panelTab, screen, yarnIds,
+          fills: fills.map((f) => ({ seedX: f.seedX, seedY: f.seedY, yarnId: f.yarn.id, code: f.yarn.code, library: f.yarn.library ?? undefined })),
+          locked: [...locked], knotSize, textureOn, sizeChoice, finish,
+        };
+        localStorage.setItem(draftKey, JSON.stringify(d));
+      } catch { /* storage unavailable: nothing to do */ }
+    }, 400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, colorMap, fills, locked, moodId, knotSize, textureOn, sizeChoice, finish, mode, panelTab, screen]);
+  const startFresh = () => {
+    try { localStorage.removeItem(draftKey); } catch {}
+    setResumeBar(false);
+    handleReset();
+    setLocked(new Set()); setMoodId("original"); setKnotSize(0.65); setTextureOn(true);
+    setSizeChoice({ kind: "standard", index: defaultSizeIndex });
+    setFinish({ edge: "with fringe", edgeNote: "", antiSkid: false });
+  };
+
   useEffect(() => {
     // Deferred so the read happens after mount, not during render.
     const t = setTimeout(() => {
@@ -1184,6 +1267,14 @@ export default function DesktopWorkspace({
             {savedToast && (
               <div className="absolute right-6 top-[52px] z-40 bg-cb-action text-white text-[13px] font-semibold px-3.5 py-2 rounded-lg shadow-card flex items-center gap-2">
                 <I.Check /> {savedToast}
+              </div>
+            )}
+            {resumeBar && (
+              <div className="absolute right-6 top-[52px] z-40 bg-cb-action text-white text-[13px] px-3.5 py-2 rounded-lg shadow-card flex items-center gap-3">
+                <span><I.Check /></span>
+                <span className="font-semibold">Picked up where you left off</span>
+                <button onClick={startFresh} className="underline hover:no-underline">Start fresh</button>
+                <button onClick={() => setResumeBar(false)} aria-label="Dismiss" className="text-white/70 hover:text-white">×</button>
               </div>
             )}
             <button
