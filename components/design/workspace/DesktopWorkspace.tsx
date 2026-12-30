@@ -36,6 +36,8 @@ import { RoomView, type RugPlacement } from "./RoomView";
 import { SwatchRow, RoomColours, YourRugCard, SavedRooms } from "./RoomPanel";
 import { RegionalPanel, type PickedRegion } from "./RegionalPanel";
 import { MoodPanel, type Mood } from "./MoodPanel";
+import { FilterPanel } from "./FilterPanel";
+import { applyColourFilter, filterLabel, type FilterChoice } from "@/lib/colour-filters";
 import { SizePanel, priceFor, type SizeChoice, type Finish } from "./SizePanel";
 import { parseSizeLabel } from "@/lib/rug-sizing";
 import { cartCall, cartAvailable, type Cart } from "@/lib/cart-bridge";
@@ -188,6 +190,8 @@ export default function DesktopWorkspace({
   // after Select Size, and the Colour Studio (frames 4–17) from the banner.
   const [screen, setScreen] = useState<"mood" | "size" | "studio">(startInStudio ? "studio" : "mood");
   const [moodId, setMoodId] = useState("original");
+  // Filters (frame 28): one adjustment at a time, applied on top of the selected colourway.
+  const [filter, setFilter] = useState<FilterChoice | null>(null);
   // Default size: 8×10 when the product has it, else the first size.
   const defaultSizeIndex = useMemo(() => {
     const i = product?.sizes.findIndex((s) => { const d = parseSizeLabel(s.label); return d?.w === 8 && d?.l === 10; }) ?? -1;
@@ -202,6 +206,7 @@ export default function DesktopWorkspace({
   const [cartError, setCartError] = useState<string | null>(null);
   const [cartToast, setCartToast] = useState<string | null>(null);
   const [contactOpen, setContactOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const openCart = async () => {
     const c = cart ?? (await cartDo("get", {}));
     if (c) setCartOpen(true);
@@ -538,7 +543,7 @@ export default function DesktopWorkspace({
   // ── Draft autosave: everything in progress is kept per design in this browser and
   // restored after a refresh or an iframe reload. Explicit Save (boards) is separate.
   type Draft = {
-    v: 1; at: number; moodId: string; mode: typeof mode; panelTab: typeof panelTab; screen: typeof screen;
+    v: 1; at: number; moodId: string; filter?: FilterChoice | null; mode: typeof mode; panelTab: typeof panelTab; screen: typeof screen;
     yarnIds: Record<string, string | null>;
     fills: { seedX: number; seedY: number; yarnId: string; code: string; library?: string }[];
     locked: string[]; knotSize: number; textureOn: boolean; sizeChoice: SizeChoice; finish: Finish;
@@ -569,6 +574,7 @@ export default function DesktopWorkspace({
     for (const [hex, id] of Object.entries(d.yarnIds)) entries[hex] = id ? (yarnById.get(id) ?? null) : null;
     if (Object.keys(entries).length) dispatch({ type: "setMany", entries });
     setMoodId(d.moodId);
+    setFilter(d.filter ?? null);
     setLocked(new Set(d.locked));
     setKnotSize(d.knotSize);
     setTextureOn(d.textureOn);
@@ -594,12 +600,12 @@ export default function DesktopWorkspace({
       const yarnIds: Record<string, string | null> = {};
       let changed = false;
       for (const [hex, y] of Object.entries(colorMap)) { yarnIds[hex] = y?.id ?? null; if (y) changed = true; }
-      const pristine = !changed && fills.length === 0 && locked.size === 0 && moodId === "original" && knotSize === 0.65 && textureOn
+      const pristine = !changed && fills.length === 0 && locked.size === 0 && moodId === "original" && !filter && knotSize === 0.65 && textureOn
         && sizeChoice.kind === "standard" && sizeChoice.index === defaultSizeIndex && finish.edge === "with fringe" && !finish.edgeNote && !finish.antiSkid;
       try {
         if (pristine) { localStorage.removeItem(draftKey); return; }
         const d: Draft = {
-          v: 1, at: Date.now(), moodId, mode, panelTab, screen, yarnIds,
+          v: 1, at: Date.now(), moodId, filter, mode, panelTab, screen, yarnIds,
           fills: fills.map((f) => ({ seedX: f.seedX, seedY: f.seedY, yarnId: f.yarn.id, code: f.yarn.code, library: f.yarn.library ?? undefined })),
           locked: [...locked], knotSize, textureOn, sizeChoice, finish,
         };
@@ -608,12 +614,12 @@ export default function DesktopWorkspace({
     }, 400);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, colorMap, fills, locked, moodId, knotSize, textureOn, sizeChoice, finish, mode, panelTab, screen]);
+  }, [ready, colorMap, fills, locked, moodId, filter, knotSize, textureOn, sizeChoice, finish, mode, panelTab, screen]);
   const startFresh = () => {
     try { localStorage.removeItem(draftKey); } catch {}
     setResumeBar(false);
     handleReset();
-    setLocked(new Set()); setMoodId("original"); setKnotSize(0.65); setTextureOn(true);
+    setLocked(new Set()); setMoodId("original"); setFilter(null); setKnotSize(0.65); setTextureOn(true);
     setSizeChoice({ kind: "standard", index: defaultSizeIndex });
     setFinish({ edge: "with fringe", edgeNote: "", antiSkid: false });
   };
@@ -770,9 +776,21 @@ export default function DesktopWorkspace({
 
   const selectMood = (m: Mood) => {
     setMoodId(m.id);
-    applyScheme(m.map, "mood");
+    applyScheme(filter ? applyColourFilter(filter, rows, m.map, libraryYarns) : m.map, "mood");
   };
   const moodName = moods.find((m) => m.id === moodId)?.name ?? "Original";
+  const selectFilter = (f: FilterChoice | null) => {
+    setFilter(f);
+    const base = moods.find((m) => m.id === moodId)?.map ?? {};
+    applyScheme(f ? applyColourFilter(f, rows, base, libraryYarns) : base, f ? "filter" : "mood");
+  };
+  const filterCols = useMemo(() => {
+    const base = moods.find((m) => m.id === moodId)?.map ?? {};
+    const after = filter ? applyColourFilter(filter, rows, base, libraryYarns) : base;
+    const cols = (m: Record<string, YarnOption | null>) => rows.slice(0, 6).map((r) => m[r.hex]?.hex ?? r.hex);
+    return { before: cols(base), after: cols(after) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [moods, moodId, filter, rows.length, libraryYarns.length]);
   const cartLine = () => {
     const last = cart?.items[cart.items.length - 1];
     return last ? `${last.colourway_name?.split(" · ")[0] || last.name}, ${last.size}` : design.name;
@@ -786,7 +804,7 @@ export default function DesktopWorkspace({
     try {
       const link = await createShareLink();
       const size = sizeChoice.kind === "standard" ? product.sizes[Math.min(sizeChoice.index, product.sizes.length - 1)] : null;
-      const colourwayName = `${design.name} · ${moodName}`;
+      const colourwayName = `${design.name} · ${moodName}${filter ? ` · ${filterLabel(filter)}` : ""}`;
 
       // Preferred: add to the website's cart in place through the embed bridge.
       if (bridgeRef.current == null) bridgeRef.current = await cartAvailable();
@@ -1003,7 +1021,28 @@ export default function DesktopWorkspace({
         <Step n={3} label="Pick a size" state={screen === "size" ? "current" : "upcoming"} />
         <Line />
         <Step n={4} label="Save and checkout" state="upcoming" />
+        <button
+          onClick={() => setHelpOpen((v) => !v)}
+          onMouseDown={(e) => e.stopPropagation()}
+          aria-label="Help"
+          aria-expanded={helpOpen}
+          className="ml-auto -mr-6 min-[1440px]:-mr-24 shrink-0 size-9 rounded-full bg-cb-help text-white text-[15px] font-semibold flex items-center justify-center hover:brightness-95"
+        >
+          ?
+        </button>
       </div>
+      {helpOpen && !stepsHidden && (
+        <div className="absolute right-6 top-[60px] z-30">
+          <ContactMenu
+            placement="below-right"
+            websiteUrl={websiteUrl}
+            subject={`About ${design.name} · ${moodName}`}
+            body={`Hi, I'm designing ${design.name} (${moodName}) in your Design Studio and have a question.\n\n`}
+            onAiHelp={() => { if (screen === "studio") changeMode("ask"); else setScreen("studio"); }}
+            onClose={() => setHelpOpen(false)}
+          />
+        </div>
+      )}
       {stepsHidden && (
         <>
           <div className="absolute top-0 inset-x-0 h-2.5 z-50" onMouseEnter={showSteps} />
@@ -1346,6 +1385,8 @@ export default function DesktopWorkspace({
               placing={placing}
               note={orderNote}
               onFeedback={() => setRequestOpen(true)}
+              filterName={filter ? filterLabel(filter) : null}
+              filters={<FilterPanel value={filter} onChange={selectFilter} beforeCols={filterCols.before} afterCols={filterCols.after} moodName={moodName} />}
               describe={
                 <AskAiPanel
                   designName={design.name}
