@@ -344,6 +344,7 @@ export default async function DesignPage({ params, searchParams }: Props) {
       brandLogoUrl={tenant?.logoUrl ?? undefined}
       viewProductUrl={viewProductUrl}
       customerName={(session?.user?.user_metadata?.full_name as string | undefined) ?? session?.user?.email ?? undefined}
+      product={product}
     />
   );
 

@@ -6,6 +6,7 @@ import CanvasZone from "./MobileCanvas";
 import ColorSheet, { colourName } from "./ColorSheet";
 import RegionalSheet from "./RegionalSheet";
 import { isLimitedTier } from "@/types";
+import type { WooProduct } from "@/lib/woo-product";
 import type { RegionSelection } from "./MobileRecolorCanvas";
 import BottomSheet from "./BottomSheet";
 import type { RecolorCanvasHandle, RegionFillDelta, RegionUndoDelta } from "./MobileRecolorCanvas";
@@ -60,6 +61,9 @@ type Props = {
   customerName?: string;
   viewProductUrl?: string;
   onRequestColorway?: () => void;
+  product?: WooProduct | null;
+  /** Opens the in-studio order flow (Size & finish → Add to Cart). */
+  onProceed?: () => void;
 };
 
 type ToolId = "colors" | "texture" | "knots" | "guides" | "history" | "askai";
@@ -102,6 +106,7 @@ export default function MobileStudio({
   customerName,
   viewProductUrl,
   onRequestColorway,
+  onProceed,
 }: Props) {
   const [activeTool, setActiveTool] = useState<ToolId>("colors");
   // Scope follows the recolour mode owned by DesignViewer so the tabs and the
@@ -271,6 +276,8 @@ export default function MobileStudio({
   }
 
   function handleProceedToBuy() {
+    if (onProceed) { onProceed(); return; }
+    // Fallback (should not happen in the mounted mobile tool).
     if (viewProductUrl) {
       window.open(viewProductUrl, "_blank", "noopener,noreferrer");
     } else {

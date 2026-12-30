@@ -15,6 +15,10 @@ import SubmissionForm from "../SubmissionForm";
 import SaveModal from "../SaveModal";
 import type { DesignDetail, PaletteEntry, TierInfo, YarnOption } from "@/types";
 import { useAiDesignBridge } from "@/hooks/useAiDesignBridge";
+import { SizePanel, type SizeChoice, type Finish, priceFor } from "../workspace/SizePanel";
+import BottomSheet from "./BottomSheet";
+import { cartCall, cartAvailable, type Cart } from "@/lib/cart-bridge";
+import type { WooProduct } from "@/lib/woo-product";
 
 // ─── Operations JSON types ────────────────────────────────────────────────────
 
@@ -157,6 +161,8 @@ type Props = {
   viewProductUrl?: string;
   /** Signed-in user's display name or email, for the PDF order sheet. */
   customerName?: string;
+  /** Resolved website product (price + sizes) for the design, when its SKU maps. */
+  product?: WooProduct | null;
 };
 
 // State for the floating popover shown on canvas click (before the full picker opens)
@@ -180,16 +186,8 @@ export default function MobileWorkspace({
   brandLogoUrl,
   viewProductUrl,
   customerName,
+  product,
 }: Props) {
-  // ── Diagnostic logging for Bug 1 ──────────────────────────────────────────
-  console.log("[DesignViewer] mount/render:", {
-    designId: design.id,
-    hasSavedColorMap: !!savedColorMap,
-    savedColorMapKeys: savedColorMap ? Object.keys(savedColorMap).length : 0,
-    hasSavedOps: !!savedOperations,
-    regionFillCount: savedOperations?.regionFills.length ?? 0,
-    globalMapKeys: savedOperations ? Object.keys(savedOperations.globalMap).length : 0,
-  });
 
   // Priority: saved colorway > preset > initial color map (from rendered-color lookup)
   const startingColorMap = savedColorMap
@@ -509,6 +507,94 @@ export default function MobileWorkspace({
     }
     return { globalMap, regionFills: [...regionFillHistoryRef.current] };
   }, [recolor]);
+
+  // ── Order flow (essential path): Size & finish → Add to Cart ──────────────────
+  const [showSizeSheet, setShowSizeSheet] = useState(false);
+  const [sizeChoice, setSizeChoice] = useState<SizeChoice>({ kind: "standard", index: 0 });
+  const [finish, setFinish] = useState<Finish>({ edge: "with fringe", edgeNote: "", antiSkid: false });
+  const [placing, setPlacing] = useState(false);
+  const [orderNote, setOrderNote] = useState<string | null>(null);
+  const [cart, setCart] = useState<Cart | null>(null);
+  const [addedLine, setAddedLine] = useState<string | null>(null); // non-null → show the added-to-cart confirm
+  const bridgeRef = useRef<boolean | null>(null);
+
+  const goTop = (url: string) => {
+    try { (window.top ?? window).location.assign(url); } catch { window.location.assign(url); }
+  };
+
+  const createShareLink = useCallback(async (): Promise<string> => {
+    const res = await fetch("/api/colorways", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        designId: design.id,
+        name: `${design.name} · shared`,
+        operations: buildOperations(),
+        folderId: null,
+        snapshotDataUrl: canvasRef.current?.getSnapshot(1200, "jpeg", 0.85) ?? null,
+      }),
+    });
+    if (res.status === 401) throw new Error("Sign in to save your colours");
+    const d = (await res.json().catch(() => ({}))) as { colorway?: { id: string }; id?: string; error?: string };
+    const id = d.colorway?.id ?? d.id;
+    if (!res.ok || !id) throw new Error(d.error ?? "Couldn't create a link");
+    return `${location.origin}/designs/${design.id}?colorway=${id}&v=3`;
+  }, [design.id, design.name, buildOperations]);
+
+  // Proceed to Buy: priced design → Size & finish sheet; unpriced → request a quote.
+  const handleProceed = useCallback(() => {
+    setOrderNote(null);
+    if (!product) { setShowSubmissionForm(true); return; }
+    setShowSizeSheet(true);
+  }, [product]);
+
+  const handleAddToCart = useCallback(async () => {
+    if (!product) { setShowSubmissionForm(true); return; }
+    setOrderNote(null);
+    if (!customerName) { setOrderNote("Sign in to add to cart — your colours are kept with it."); return; }
+    setPlacing(true);
+    try {
+      const link = await createShareLink();
+      const size = sizeChoice.kind === "standard" ? product.sizes[Math.min(sizeChoice.index, product.sizes.length - 1)] : null;
+      const colourwayName = `${design.name} · Custom`;
+
+      if (bridgeRef.current == null) bridgeRef.current = await cartAvailable();
+      if (bridgeRef.current) {
+        // Add to the website's cart in place through the embed bridge.
+        const payload: Record<string, unknown> = {
+          product_id: product.productId,
+          quantity: 1,
+          cb_edge: finish.edge,
+          cb_colourway: link,
+          cb_colourway_name: colourwayName,
+        };
+        if (sizeChoice.kind === "custom") { payload.cb_custom_w = sizeChoice.w; payload.cb_custom_l = sizeChoice.l; payload.variation_id = product.sizes[0]?.variationId; }
+        else if (size?.variationId) payload.variation_id = size.variationId;
+        if (finish.edge === "custom edge" && finish.edgeNote.trim()) payload.cb_edge_note = finish.edgeNote.trim();
+        if (finish.antiSkid) payload.cb_addon = "antiskid";
+        const c = await cartCall("add", payload);
+        setCart(c);
+        const last = c.items[c.items.length - 1];
+        setShowSizeSheet(false);
+        setAddedLine(last ? `${(last.colourway_name?.split(" · ")[0]) || last.name}, ${last.size}` : design.name);
+        return;
+      }
+
+      // Not embedded (studio opened standalone) → hand over to the product page,
+      // where size, finish and colourway are preselected/remembered.
+      const params = new URLSearchParams({ cb_colourway: link, cb_colourway_name: colourwayName });
+      if (sizeChoice.kind === "custom") { params.set("cb_custom_w", String(sizeChoice.w)); params.set("cb_custom_l", String(sizeChoice.l)); }
+      else if (size?.label && size.label !== "Standard") params.set("attribute_size", size.label);
+      params.set("cb_edge", finish.edge);
+      if (finish.edge === "custom edge" && finish.edgeNote.trim()) params.set("cb_edge_note", finish.edgeNote.trim());
+      if (finish.antiSkid) params.set("cb_addon", "antiskid");
+      goTop(`${product.permalink}${product.permalink.includes("?") ? "&" : "?"}${params.toString()}`);
+    } catch (e) {
+      setOrderNote(e instanceof Error ? e.message : "Couldn't start the order");
+    } finally {
+      setPlacing(false);
+    }
+  }, [product, customerName, createShareLink, sizeChoice, finish, design.name]);
 
   // ── Load a saved colorway ─────────────────────────────────────────────────────
   // Apply globalMap to recolor state and replay region fills on the canvas.
@@ -1067,6 +1153,8 @@ export default function MobileWorkspace({
         customerName={customerName}
         viewProductUrl={viewProductUrl}
         onRequestColorway={() => setShowSubmissionForm(true)}
+        product={product}
+        onProceed={handleProceed}
       />
 
 
@@ -1126,6 +1214,60 @@ export default function MobileWorkspace({
           />
         );
       })()}
+
+      {/* Size & finish → Add to Cart (essential order path). SizePanel brings its
+          own heading + sticky summary footer, so the sheet has no title of its own. */}
+      {product && (
+        <BottomSheet
+          open={showSizeSheet}
+          onClose={() => setShowSizeSheet(false)}
+          snapPoints={["full"]}
+        >
+          <div className="flex-1 min-h-0 flex flex-col">
+            <SizePanel
+              designName={design.name}
+              moodName="Custom"
+              product={product}
+              choice={sizeChoice}
+              onChoice={setSizeChoice}
+              finish={finish}
+              onFinish={setFinish}
+              onBack={() => setShowSizeSheet(false)}
+              onSaveForLater={() => { setShowSizeSheet(false); setShowSaveModal(true); }}
+              onAddToCart={handleAddToCart}
+              placing={placing}
+              note={orderNote}
+              onFeedback={() => {}}
+            />
+          </div>
+        </BottomSheet>
+      )}
+
+      {/* Added-to-cart confirmation */}
+      <BottomSheet
+        open={!!addedLine}
+        onClose={() => setAddedLine(null)}
+        snapPoints={["half"]}
+        title="Added to cart"
+      >
+        <div className="px-6 pb-8 pt-1 flex flex-col gap-4">
+          <p className="text-[15px] text-cb-primary">{addedLine}</p>
+          <div className="flex gap-3">
+            <button
+              onClick={() => setAddedLine(null)}
+              className="flex-1 h-11 rounded border border-cb-primary text-sm font-semibold text-cb-primary"
+            >
+              Keep designing
+            </button>
+            <button
+              onClick={() => { if (cart?.cart_url) goTop(cart.cart_url); }}
+              className="flex-1 h-11 rounded bg-cb-action text-sm font-semibold text-white"
+            >
+              View cart{cart?.count ? ` (${cart.count})` : ""}
+            </button>
+          </div>
+        </div>
+      </BottomSheet>
 
       {/* Submission form */}
       {showSubmissionForm && (
