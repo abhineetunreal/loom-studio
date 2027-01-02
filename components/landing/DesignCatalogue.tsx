@@ -347,8 +347,12 @@ export default function DesignCatalogue({ designs }: Props) {
         )}
       </div>
 
-      {/* ── Mobile sticky bar ── */}
-      <div className="lg:hidden fixed inset-x-0 bottom-0 bg-white border-t border-cb-border-default px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] flex items-center justify-between gap-3">
+      {/* ── Mobile sticky bar ──
+         z-[9999] puts the "Next: customise" CTA above the global "Report a
+         problem" pill (BugReporter, fixed bottom-right z-[9998]); without it
+         the pill overlaps and swallows taps on the Next button, so selecting a
+         design never advances on mobile. */}
+      <div className="lg:hidden fixed inset-x-0 bottom-0 z-[9999] bg-white border-t border-cb-border-default px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-lg font-semibold text-cb-primary-alt truncate">
             {selected ? selected.name : "Pick a design"}
